@@ -23,6 +23,7 @@ import nas_pfad
 import online as online_modul
 import session_dokument
 import typen
+import vermeldungs_suche
 from routers.service import _stored_current
 from sprache import uebersetze
 
@@ -261,7 +262,10 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
             "nudge_manual": bool(m.nudge_manual),
             # Gemeindegesang, Gebet, Ansagen werden markiert, damit der Ablauf
             # vollständig ist — beim Sammel-Export aber übersprungen.
-            "exportieren": typen.exportieren(m.marker_type) and not gesperrt,
+            # Vermeldungen nie — auch nicht, wenn jemand die Beitragsart umstellt;
+            # ergänzte, unbestätigte Tracks auch nicht.
+            "exportieren": typen.exportieren(m.marker_type) and not gesperrt
+                           and not vermeldungs_suche.nie_exportieren(m.marker_type),
             "export": None if existing is None else {
                 "id": existing.id,
                 "mp3_filename": existing.mp3_filename,
@@ -659,6 +663,10 @@ async def export_segment(
     if ergaenzen.gesperrt(marker):
         raise HTTPException(status_code=409, detail=uebersetze(
             "Von der Automatik ergänzt — erst den Typ bestätigen, dann exportieren"))
+    # Vermeldungen gehen als Entwürfe in die App, nie als Audio hinaus — kein NAS, keine
+    # Station, keine Aufnahme in der App. Auch nicht einzeln.
+    if vermeldungs_suche.nie_exportieren(marker.marker_type):
+        raise HTTPException(status_code=409, detail=uebersetze("Vermeldungen werden nie exportiert"))
 
     # Recompute boundaries (single source of truth)
     segments = await _build_segments(session, db)

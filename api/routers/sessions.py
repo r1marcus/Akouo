@@ -16,6 +16,7 @@ import einstellungen
 import ergaenzen
 import ki_live
 import session_dokument
+import vermeldungs_suche
 from database import get_db
 from models import (RecordingSession, Marker, ServiceTypeTemplate, ChecklistInstance,
                     MarkerLuecke, SegmentExport, SegmentInsight)
@@ -339,6 +340,10 @@ async def stop_session(db: AsyncSession = Depends(get_db)):
         if await ergaenzen.soll_fuellen(db, active.id, automatik_an):
             ergaenzen.starten(active.id)
             data["luecken_fuellen"] = True
+        # Vermeldungen suchen und als Entwürfe in die App schicken — im Hintergrund, nach
+        # den Schnittkanten, damit die Suche schon die korrigierten Grenzen sieht.
+        if vermeldungs_suche.AUTOMATISCH:
+            vermeldungs_suche.im_hintergrund(active.id)
     return data
 
 

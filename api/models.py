@@ -185,17 +185,19 @@ class OnlineAblage(Base):
 
 
 class VermeldungStand(Base):
-    """Die Vermeldungen eines Gottesdienstes: gelesen, bestätigt und hochgeladen oder verworfen.
+    """Die Vermeldungen eines Gottesdienstes: nach dem Stopp gesucht, als Entwürfe an die App.
 
-    `eintraege` ist die Liste, wie der Tontechniker sie zuletzt gesehen hat (JSON), `ergebnis`
-    was in der Gemeinde-App angekommen ist — samt IDs, damit es sich zurücknehmen lässt.
+    `eintraege` ist, was die Suche gefunden hat (JSON), `ergebnis` was die App dazu sagte
+    (neu / schon bekannt), dazu der Link zum Prüfen oder der Fehler. Bestätigt wird in der
+    App (api/vermeldungs_suche.py). Zeilen von vor November 2026 tragen noch die alten
+    Status gelesen | hochgeladen | verworfen | zurueckgenommen.
     Eigene Tabelle wie AutoMarker: die API legt fehlende Tabellen beim Start selbst an.
     """
     __tablename__ = "vermeldung_stand"
 
     session_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("recording_sessions.id"), primary_key=True)
-    status: Mapped[str] = mapped_column(String, nullable=False)   # gelesen | hochgeladen | verworfen | zurueckgenommen
+    status: Mapped[str] = mapped_column(String, nullable=False)   # suche | keine | gefunden | gesendet | nicht_eingerichtet | fehler
     eintraege: Mapped[str] = mapped_column(String, nullable=False, default="[]")
     ergebnis: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     am: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)

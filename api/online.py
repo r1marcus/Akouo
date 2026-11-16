@@ -38,7 +38,9 @@ APP_ART = {
     "Chorlied": "chor", "Jugendchor": "chor", "Kinderchor": "chor", "Männerchor": "chor",
     "Orchester": "orchester", "Gruppenlied": "gruppenlied", "Gedicht": "gedicht",
     "Anspiel": "prosa", "Prosa": "prosa", "Kindergeschichte": "prosa", "Predigt": "predigt",
-    "Ansage": "ansage", "Vermeldungen": "ansage",
+    "Ansage": "ansage",
+    # "Vermeldungen" fehlt mit Absicht: sie gehen nie als Aufnahme in die App, sondern als
+    # Entwürfe zum Prüfen (vermeldungs_suche.py). eintrag() lehnt sie ab.
     # Kennt die App-Tabelle (noch) nicht — hier entscheiden wir, mit ihren Arten:
     "Frauenchor": "chor", "Gebetslied": "chor", "Gemeindegesang": "allgemeingesang",
     "Kinderlied": "lied", "Musikstück": "instrumental", "Gebet": "gebet", "Zeugnis": "zeugnis",
@@ -54,6 +56,8 @@ REGELMAESSIG = {"Sonntagmorgen", "Sonntagabend", "Gebetsstunde", "Bibelstunde", 
 # ("Starke Ehen"), dazu der Kategorie-Tag — so liegen alle Jungverheirateten-Abende
 # seit 2014 im Archiv. Ohne Thema bleibt der Name der Art als Titel.
 APP_THEMA = {"Jungverheiratete": "thema-jungverheiratete"}
+# Wie vermeldungs_suche.NIE_EXPORTIEREN — hier ohne Import, das Modul bleibt ohne Abhängigkeiten
+NIE_ONLINE = ("Vermeldungen",)
 _NAME = {"gottesdienst": "Gottesdienst", "gebetsstunde": "Gebetsstunde",
          "bibelstunde": "Bibelstunde", "jugendstunde": "Jugendstunde"}
 
@@ -144,11 +148,12 @@ def eintrag(nas_ordner: str, dateiname: str, beitragsart: str, nr: int,
             auswertung=None, gottesdienstart: Optional[str] = None,
             thema: Optional[str] = None, quelle: str = "hand") -> Optional[dict]:
     """Der Eintrag für den Sammelimport der Gemeinde-App — oder None, wenn der Ordner
-    keinem Gottesdienst zuzuordnen ist (Hochzeiten, Sonstiges) oder der Track von der
-    Automatik ergänzt und noch nicht bestätigt ist (siehe api/ergaenzen.py)."""
+    keinem Gottesdienst zuzuordnen ist (Hochzeiten, Sonstiges), eine Vermeldung ist (die
+    gehen nur als Entwürfe in die App) oder der Track von der Automatik ergänzt und noch
+    nicht bestätigt ist (siehe api/ergaenzen.py)."""
     if quelle == "luecke_auto":
         return None
-    if not nas_ordner.startswith("Gottesdienste/"):
+    if not nas_ordner.startswith("Gottesdienste/") or beitragsart in NIE_ONLINE:
         return None
     ereignis = ereignis_aus_ordner(nas_ordner.split("/", 1)[1])
     if ereignis is None:

@@ -56,6 +56,17 @@ oder löschen** — die Oberfläche nennt beim Versuch den Grund:
 
 ---
 
+## 1b. Vermeldungen als Entwürfe in die App — 16. November 2026 (Zweig `feat/vermeldungen-app`)
+
+Nach jedem Stopp sucht Akouo die Vermeldungen von selbst hinter der letzten Predigt, auch
+ohne Marker, verschriftet die Fundstelle neu aus der Aufnahme und reicht die Einträge mit
+Hörprobe als **Entwürfe** in die Gemeinde-App ein. Bestätigt wird dort von Admins; die Karte
+in der Segmentliste ist nur noch Info. Vermeldungen gehen nie in einen Audio-Export.
+Anlass: Session 34 (Marker schnitt mitten in den Satz, das Datum fehlte) und Session 37
+(Vermeldungen nach dem letzten Chorlied, ohne Marker, nie gelesen). Braucht die App mit
+`apps/vermeldungen` (Zweig `feat/vermeldungs-entwuerfe`) — erst die App ausrollen, dann
+diesen Zweig. Keine Migration. Einzelheiten: [vermeldungen-schnittstelle.md](vermeldungen-schnittstelle.md).
+
 ## 2. Was zuletzt gebaut wurde (15. bis 20. September 2026)
 
 ### Betrieb

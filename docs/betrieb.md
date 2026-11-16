@@ -330,31 +330,41 @@ Zusammenfassung, Bibelstellen), falls sie vorher gelaufen ist. Neu transkribiert
 
 ### Vermeldungen in die Gemeinde-App
 
-Hat der Gottesdienst einen Track *Vermeldungen*, liest Akouo ihn nach dem Gottesdienst aus dem
-Transkript, sobald die Segmentliste aufgeht, und fragt: **„Stimmen die Vermeldungen so zum
-Hochladen?“** Darunter stehen die Einträge als Karten:
+**Seit 16. November 2026:** Nach jedem Stopp sucht Akouo die Vermeldungen von selbst, im
+Hintergrund — ein Track *Vermeldungen* ist dafür nicht mehr nötig. Was es findet, geht als
+**Entwurf** in die Gemeinde-App. Bestätigt wird dort, von den Admins unter *Verwaltung →
+Vermeldungen*, nicht mehr am Tablet. Vorher ist nichts davon für die Gemeinde sichtbar.
 
-| Art | wohin | vorausgewählt |
-|---|---|---|
-| Termin | Kalender der Gemeinde-App, sichtbar nur für Mitglieder | ja, wenn ein Datum erkannt wurde |
-| Hinweis | Schwarzes Brett, läuft nach 14 Tagen ab | ja |
-| Gebetsanliegen | Schwarzes Brett, Kategorie Gebetsanliegen | **nein** — darin stehen Namen und Krankheiten |
+Gesucht wird hinter der **letzten Predigt** (30 s davor fängt es an) bis zum Ende der
+Aufnahme; ohne Predigt hinter dem letzten Beitrag, der exportiert wird. Ein gesetzter Track
+*Vermeldungen* zählt zusätzlich, mit 30 s Rand davor und danach. Erst fragt ein kurzer Check
+je Minute „ist das eine Vermeldung?“, dann wird das Stück **aus der Aufnahme neu
+verschriftet** — das Live-Transkript zerreißt Sätze, am 6. November ging so das „morgen“ vor
+„ab 17 Uhr“ verloren — und wie bisher gelesen: Einträge nur mit wörtlichem Beleg, Daten
+gegen den Tag des Gottesdienstes gerechnet.
 
-- Titel, Datum, Uhrzeit und Ort sind in der Karte änderbar; darunter steht der Satz aus dem
-  Transkript, aus dem der Eintrag stammt. Was das Modell nicht belegen konnte, erscheint gar nicht.
-- „nächsten Samstag“, „am 23.“, „morgen“ rechnet Akouo gegen den Tag des Gottesdienstes aus.
-  Gelingt das nicht, steht *bitte Datum und Uhrzeit prüfen*, und der Termin ist abgewählt.
-- **Bestehende Termine werden geändert, nicht verdoppelt.** Beim Lesen schaut Akouo, was an dem
-  Tag schon im Kalender steht. Passt genau ein Termin (gleicher Tag, morgens vor 13 Uhr bzw.
-  abends), zeigt die Karte *Ändert: Gottesdienst morgens · 10:00*; passen mehrere, wählt man
-  ihn im Auswahlfeld. Neu angelegt wird nur, was wirklich ein eigener Termin ist.
-- Art **Thema** — „nächste Woche ist das Thema Psalm 22“ — setzt in der Beschreibung des
-  Gottesdienstes die Zeile `Thema: Psalm 22` (eine alte Thema-Zeile wird ersetzt, alles andere
-  bleibt). Ohne passenden Gottesdienst im Kalender wird nichts angelegt.
-- Der Kalender führt jeden Termin als eigene Zeile — eine Änderung trifft genau diesen Tag.
-- **Ja, hochladen** trägt ein; danach steht dort, wie viele angekommen sind, mit **Rückgängig**.
-  **Nicht hochladen** verwirft; **Neu lesen** fragt das Modell noch einmal.
-- Braucht dieselben Zugangsdaten wie *Online stellen* (`ONLINE_*` in `audio_service/.env`).
+Zu jedem Eintrag gehen Titel, Datum, Uhrzeit, Ort, Art (Termin, Thema, Hinweis,
+Gebetsanliegen), das Belegzitat, der Bezug zur Aufnahme und eine Hörprobe (±10 s um das
+Zitat) in die App. Die Segmentliste zeigt nur noch, was hinüberging:
+
+| Karte | heißt |
+|---|---|
+| *Sucht die Vermeldungen…* | läuft, rund ein bis drei Minuten nach dem Stopp |
+| *3 Vermeldungen als Entwurf an die App geschickt · In der App prüfen* | fertig; der Link öffnet die Prüfliste |
+| *Keine Vermeldungen gefunden — vielleicht wurde vorher gestoppt.* | hinter der Predigt stand nichts. Kein Fehler |
+| *… gefunden — Gemeinde-App nicht eingerichtet* | `ONLINE_API_*` fehlt in `audio_service/.env` |
+| *Suche fehlgeschlagen* | Sprachmodell, Audio-Dienst oder App nicht erreichbar — **Neu suchen** |
+
+- **Neu suchen** ist gefahrlos: Die App legt dieselbe Vermeldung nicht zweimal an, und was ein
+  Admin schon übernommen oder verworfen hat, schlägt sie nicht wieder vor — auch nicht, wenn
+  dieselbe Beerdigung morgens und abends angesagt wurde.
+- Ob ein Termin einen bestehenden ändert („Thema: Psalm 22“ im Gottesdienst morgens) oder
+  neu angelegt wird, entscheidet die App beim Prüfen, gegen den Kalender, wie er dann ist.
+- Braucht `ONLINE_API_URL`, `ONLINE_API_EMAIL`, `ONLINE_API_PASSWORT` (ein Admin-Konto der
+  App) — den Speicher (`ONLINE_S3_*`) nicht.
+- **Vermeldungen werden nie exportiert** — weder aufs NAS noch auf die Station noch als
+  Aufnahme in die App, auch nicht einzeln. Der Knopf *Exportieren* fehlt in dieser Zeile.
+- Schnittstelle und Status im Einzelnen: [vermeldungen-schnittstelle.md](vermeldungen-schnittstelle.md).
 
 ### Vorschlag beim Start: was laut Kalender dran ist
 
@@ -806,7 +816,8 @@ löscht. Kein Dialog — der kostet mitten im Gottesdienst mehr, als er schützt
 
 `Gemeindegesang`, `Gebet`, `Ansage` und `Vermeldungen` werden markiert, damit der Ablauf
 vollständig dokumentiert ist, beim Sammel-Export aber übersprungen. Einzeln exportieren bleibt
-möglich.
+möglich — außer bei `Vermeldungen`: die gehen nie als Audio hinaus, sondern als Entwürfe in
+die Gemeinde-App (Abschnitt 3, *Vermeldungen in die Gemeinde-App*).
 
 **Mitten im Gottesdienst einschalten**
 
