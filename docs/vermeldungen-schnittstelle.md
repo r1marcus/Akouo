@@ -80,7 +80,9 @@ Antwort `200`: `{"quelle": "akouo:37", "pruefen_pfad": "/verwaltung/vermeldungen
 - `fehler`: dieser Eintrag ungültig, die übrigen sind angekommen
 
 **Idempotent:** Die App erkennt einen Eintrag an Quelle + Belegzitat (ohne Satzzeichen und
-Großschreibung) und an Art + Datum + ähnlichem Titel über Gottesdienste derselben Woche.
+Großschreibung) und an Art + Datum + ähnlichem Titel über Gottesdienste derselben Woche —
+letzteres nur mit Datum und nie bei Gebetsanliegen (sonst wären „Gebet für Bruder A“ und
+„… Bruder B“ dasselbe).
 „Neu suchen“ und ein zweiter Lauf sind also gefahrlos.
 
 ## Status in `vermeldung_stand`
