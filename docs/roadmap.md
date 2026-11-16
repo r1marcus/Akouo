@@ -247,6 +247,16 @@ können. Deutlich als Archiv kennzeichnen, und die Automatik rührt sie nicht an
 
 ---
 
+## 8. Nummernanzeige: Testbetrieb, dann Sammlungs-Kürzel — eingetragen am 16. November 2026
+
+Nummernanzeige: 1 Woche Testbetrieb mit Protokoll jeder Eingabe (Zeit, Modus, Text). Danach
+entscheiden, wie Sammlungs-Kürzel (H/MCB/SDH/Liederbuch, Umgangsnamen wie „Grün“, „Ordner“)
+gelöst werden. Voraussetzung: Anzeige im echten Gottesdienst in Betrieb.
+
+Bis dahin wird dafür nichts gebaut.
+
+---
+
 ## Kleineres, das liegen geblieben ist
 
 - **Gesamtaufnahme als MP3.** Es gibt nur Segmente; die WAVs bleiben liegen (0,7 GB pro Stunde)

@@ -85,6 +85,19 @@
                 else this.exportAllJetzt(ids);
             },
             exportEinzeln(id) { this.pruefen([id]); },
+            {# Ergänzten Track bestätigen: ab dann ein Hand-Track, normal exportierbar #}
+            async uebernehmen(id, typ) {
+                const r = await fetch(`/api/sessions/markers/${id}/type`, {
+                    method: 'PATCH', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({marker_type: typ})});
+                if (!r.ok) {
+                    const d = await r.json().catch(() => ({}));
+                    window.dispatchEvent(new CustomEvent('toast', {detail: d.detail || (tr('Fehler') + ' ' + r.status)}));
+                    return;
+                }
+                htmx.ajax('GET', '/api/sessions/{{ session_id }}/segments',
+                          {target: '#segment-review-{{ session_id }}', swap: 'outerHTML'});
+            },
             exportAll() { this.pruefen(null); },
             async exportEinzelnJetzt(id) {
                 this.exportiert = id;
@@ -341,6 +354,21 @@
   </div>
   {% endif %}
 
+  {# Nach einer Aufnahme ohne Automatik: sie trägt im Hintergrund nach, was niemand
+     markiert hat. Die Liste lädt sich nach, bis sie fertig ist. #}
+  {% if ergaenzt_laeuft %}
+  <div class="mb-3 rounded-xl bg-violet-500/10 px-3 py-2 text-sm text-violet-200"
+       hx-get="/api/sessions/{{ session_id }}/segments" hx-trigger="every 5s"
+       hx-target="#segment-review-{{ session_id }}" hx-swap="outerHTML">
+    {{ t("Die Automatik ergänzt gerade, was nicht markiert wurde …") }}
+  </div>
+  {% endif %}
+  {% if segments | selectattr('gesperrt') | list %}
+  <p class="mb-3 text-xs text-zinc-500">
+    {{ t("Blasse Tracks hat die Automatik ergänzt. Sie gehen nirgendwohin hinaus, bis jemand den Typ bestätigt.") }}
+  </p>
+  {% endif %}
+
   {% if segments %}
   <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
     <span class="text-zinc-500">{{ t("Beim Export:") }}</span>
@@ -364,12 +392,16 @@
     <ul class="divide-y divide-white/5">
       {% for seg in segments %}
         <li class="py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2
-                   {% if not seg.exportieren %}opacity-55{% endif %}">
+                   {% if seg.gesperrt %}opacity-45{% elif not seg.exportieren %}opacity-55{% endif %}">
           <div class="min-w-0">
             <div class="flex flex-wrap items-baseline gap-x-3 min-w-0">
-              <span class="font-mono text-xs text-zinc-600">{{ "%02d"|format(seg.index) }}</span>
-              <span class="font-medium text-zinc-100">{{ anzeige_beitragsart(seg.marker_type) }}</span>
-              {% if not seg.exportieren %}
+              <span class="font-mono text-xs text-zinc-600">{{ "%02d"|format(seg.index) if seg.index else "··" }}</span>
+              <span class="font-medium {% if seg.gesperrt %}italic text-zinc-300{% else %}text-zinc-100{% endif %}">{{ anzeige_beitragsart(seg.marker_type) }}</span>
+              {% if seg.gesperrt %}
+              <span class="rounded-full bg-violet-500/15 px-2 py-0.5 text-[11px] text-violet-200">
+                {{ t("von Automatik ergänzt") }}
+              </span>
+              {% elif not seg.exportieren %}
               <span class="rounded-full bg-white/[0.06] px-2 py-0.5 text-[11px] text-zinc-400">
                 {{ t("nur dokumentiert") }}
               </span>
@@ -431,6 +463,27 @@
               </div>
             </template>
           </div>
+          {% if seg.gesperrt %}
+          {# Bestätigen oder richtigstellen — erst dann ist es ein Hand-Track #}
+          <div class="flex flex-wrap items-center gap-2 shrink-0"
+               x-data="{ typ: {{ seg.marker_type | tojson | forceescape }} }">
+            <select x-model="typ" class="field h-10 min-h-10 py-0 pr-8 text-sm" style="width: auto"
+                    :aria-label="tr('Typ')">
+              {% if seg.marker_type not in marker_types %}
+              <option value="{{ seg.marker_type }}">{{ anzeige_beitragsart(seg.marker_type) }}</option>
+              {% endif %}
+              {% for art in marker_types %}
+              <option value="{{ art }}" {% if art == seg.marker_type %}selected{% endif %}>{{ anzeige_beitragsart(art) }}</option>
+              {% endfor %}
+            </select>
+            <button @click="uebernehmen({{ seg.marker_id }}, typ)" :disabled="typ === 'Unbenannt'"
+                    class="btn min-h-10 px-3 text-sm bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40">
+              {{ t("✓ Bestätigen") }}
+            </button>
+            <button @click="window.dispatchEvent(new CustomEvent('spur:oeffnen', {detail: {session_id: {{ session_id }}, marker_id: {{ seg.marker_id }}}}))"
+                    class="btn min-h-10 px-3 text-sm bg-sky-500/20 text-sky-200 hover:bg-sky-500/30">{{ t("Bearbeiten") }}</button>
+          </div>
+          {% else %}
           <div class="flex items-center gap-2 shrink-0">
           <button @click="window.dispatchEvent(new CustomEvent('spur:oeffnen', {detail: {session_id: {{ session_id }}, marker_id: {{ seg.marker_id }}}}))"
                   class="btn min-h-10 px-3 text-sm bg-sky-500/20 text-sky-200 hover:bg-sky-500/30">{{ t("Bearbeiten") }}</button>
@@ -445,6 +498,7 @@
             {% if seg.export %}{{ t("Erneut exportieren") }}{% else %}{{ t("Exportieren") }}{% endif %}
           </button>
           </div>
+          {% endif %}
         </li>
       {% endfor %}
     </ul>
@@ -552,7 +606,7 @@
           </template>
         </ul>
         <p x-show="check.uebersprungen.length" class="mt-2 text-xs text-zinc-500"
-           x-text="tr('Nicht dabei') + ': ' + check.uebersprungen.map(u => anzBeitrag(u.typ)).join(', ')"></p>
+           x-text="tr('Nicht dabei') + ': ' + check.uebersprungen.map(u => anzBeitrag(u.typ) + (u.ergaenzt ? ' (' + tr('ergänzt') + ')' : '')).join(', ')"></p>
         <p x-show="checkFehler" x-text="checkFehler" class="mt-2 text-sm text-red-400"></p>
 
         <div class="mt-4 flex flex-wrap justify-end gap-2">

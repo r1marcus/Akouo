@@ -1066,6 +1066,52 @@ Uhrzeit) — früher eine Textdatei je Modus und Jahr auf dem Desktop.
 
 ---
 
+## 5k. Typ wählen beim Track-Start, Automatik im Schatten, Lücken ergänzen
+
+**Typ wählen.** Nach „Track starten“ steht oben ein breiter Knopf **„✓ Predigt übernehmen“**
+mit dem Vorschlag, darunter vier große Kacheln, immer an derselben Stelle, und alle übrigen
+aktiven Beitragsarten klein, aber ohne Aufklappen. Welche groß sind, bestimmt
+*Einstellungen → Beitragsarten → „Häufig“* (Standard: Predigt, Chorlied, Orchester,
+Gruppenlied; die Reihenfolge folgt den Pfeilen dort).
+
+**Woher der Vorschlag kommt.** Die Erkennung läuft bei jeder Aufnahme mit, auch bei
+ausgeschaltetem Automodus — im *Schatten*: Sie setzt dann keine Marker, schätzt aber den
+laufenden Track ein. Diese Einschätzung steht im Knopf („laut Automatik“). Hat sie noch
+keine — sie braucht rund 45 s Ton —, kommt der nächste Punkt aus der Gottesdienst-Vorlage
+(„laut Ablauf“); gibt es keinen, fehlt der Knopf. Der Schalter in der Aufnahme-Karte zeigt
+dann „die Automatik macht nur Vorschläge“. Abschalten: `AUTOMATIK_SCHATTEN=0` in
+`audio_service/.env`, dann Neustart des Audio-Dienstes (nicht während einer Aufnahme).
+Eingeschalteter Automodus verhält sich wie bisher; er übernimmt beim Einschalten, was der
+Schatten schon erkannt hat.
+
+**Lücken ergänzen.** Wurde ohne Automatik aufgenommen, fehlt im Ablauf alles, was niemand
+markiert hat — Gebet, Gemeindegesang, Ansagen. Nach dem Stopp erkennt die Automatik die ganze
+Aufnahme im Hintergrund (rund eine Minute für zwei Stunden; die Exportliste zeigt das an und
+lädt sich nach) und trägt diese Bereiche als Tracks nach:
+
+- **blass, kursiv, „von Automatik ergänzt“**, ohne Nummer;
+- **nie exportiert** — weder NAS noch Station noch Gemeinde-App, auch nicht einzeln oder
+  ausdrücklich ausgewählt. Gesperrt in der API und noch einmal im Audio-Dienst;
+- erst **„✓ Bestätigen“** (oder ein anderer Typ im Auswahlfeld, auch in der Großansicht)
+  macht daraus einen Hand-Track, der normal exportiert wird. Teilen oder Kanten verschieben
+  bestätigt nicht;
+- **Hand-Tracks werden nie angefasst**: kein Verschieben, Umbenennen oder Überlappen; ein
+  Track ohne Ende reicht weiter bis zum nächsten Hand-Track. Reste unter 10 s bleiben leer;
+- „Neu erkennen“ ersetzt ergänzte Tracks wie andere Automatik-Marker.
+
+Nicht ergänzt wird, wenn der Automodus beim Stopp lief oder Marker gesetzt hat, oder wenn
+*Einstellungen → Erkennung → „Lücken nach dem Stopp ergänzen“* aus ist.
+
+**Herkunft für das Nachtrainieren.** Jeder Marker trägt `quelle`: `hand`, `automatik` oder
+`luecke_auto`; dasselbe steht in `marker.json` neben der Aufnahme. Ein bestätigter Track wird
+`hand`. `scripts/pruefe_erkennung.py` zählt `luecke_auto` nicht als Wahrheit.
+
+```bash
+sqlite3 data/tontechnik.db "SELECT quelle, marker_type, count(*) FROM markers GROUP BY 1, 2;"
+```
+
+---
+
 ## 6. Frontend ändern
 
 Kein Node/npm. Tailwind CSS v4 als eigenständiges Programm im Repo-Wurzelverzeichnis.

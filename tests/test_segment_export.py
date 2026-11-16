@@ -480,3 +480,20 @@ def test_rueckspiel_prueft_pfad_und_abtastrate(audio_client, monkeypatch):
     r = client.post("/api/session/rueckspiel", json={"wav_path": str(wav), "from_s": 0, "to_s": 0.5})
     assert r.status_code == 422
     assert r.json()["detail"] == "Die Abtastrate der Aufnahme passt nicht zum Ausgang"
+
+
+def test_endpoint_lehnt_ergaenzten_track_ab(audio_client, tmp_path):
+    """Zweite Sperre neben der API: ein von der Automatik ergänzter, unbestätigter Track
+    wird weder geschnitten noch hochgeladen — egal, was im Payload sonst steht."""
+    client, audio_main, _ = audio_client
+    wav = tmp_path / "session.wav"
+    _make_silent_wav(wav, duration_ms=10_000)
+
+    resp = client.post("/api/session/segment-export", json={
+        "wav_path": str(wav), "start_seconds": 2.0, "end_seconds": 7.0,
+        "mp3_filename": "ergaenzt.mp3", "remote_subpath": "Gottesdienste/x/Track-01 - Gebet.mp3",
+        "copycenter_folder": "CopyCenter/x", "online": {"event": {}, "recording": {}},
+        "quelle": "luecke_auto",
+    })
+    assert resp.status_code == 409
+    assert not list(tmp_path.rglob("ergaenzt.mp3"))

@@ -33,6 +33,8 @@ class Typen:
         self.gottesdienstarten: list[str] = list(rueckfall.SERVICE_TYPES)
         self.haupt_gottesdienstarten: list[str] = list(rueckfall.PRIMARY_SERVICE_TYPES)
         self.beitragsarten: list[str] = list(rueckfall.MARKER_TYPES)
+        # Die großen Kacheln beim Track-Start, in der Reihenfolge der Einstellungen
+        self.haeufige_beitragsarten: list[str] = list(rueckfall.HAEUFIGE_MARKER_TYPES)
         # Gueltig als Wert, auch wenn nicht als Knopf sichtbar — der Automodus schreibt
         # "Unbenannt", solange ein Beitrag noch nicht benannt ist.
         self.beitragsarten_gueltig: set[str] = set(rueckfall.MARKER_TYPES) | {"Unbenannt"}
@@ -90,6 +92,7 @@ async def neu_laden(db: AsyncSession) -> Typen:
     )).scalars().all()
     if beitraege:
         neu.beitragsarten = [b.name for b in beitraege if b.active]
+        neu.haeufige_beitragsarten = [b.name for b in beitraege if b.active and b.haeufig]
         neu.beitragsarten_gueltig = {b.name for b in beitraege}
         neu.nicht_exportieren = {b.name for b in beitraege if not b.exportieren}
         neu.geschuetzte_beitragsarten = {b.name for b in beitraege if b.geschuetzt}

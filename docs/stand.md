@@ -1,6 +1,6 @@
 # Projektstand Akouo
 
-Stand: 18. Oktober 2026. Was funktioniert, was belegt ist, was fehlt.
+Stand: 16. November 2026. Was funktioniert, was belegt ist, was fehlt.
 Betriebsanleitung: [betrieb.md](betrieb.md) · Nächste Schritte: [roadmap.md](roadmap.md) · Architektur: [../ARCHITECTURE.md](../ARCHITECTURE.md)
 
 ---
@@ -31,10 +31,11 @@ Ansage-Regeln und NAS-Ordnervorlagen sind editierbar. Die Dienste heißen `de.ak
 alten `de.tontechnik.*`/`com.tontechnik.audio` sind entladen. Datenbank (`data/tontechnik.db`)
 und venv (`~/tontechnik-audio-venv`) haben ihre Namen behalten.
 
-Migrationsstand seit dem 18. Oktober: **017**. Nachprüfbar:
+Migrationsstand am 16. November: **020**, mit Typwahl und Lückenfüller (Abschnitt 2l)
+**021**. Nachprüfbar:
 
 ```bash
-sqlite3 data/tontechnik.db "SELECT version_num FROM alembic_version;"   # 017
+sqlite3 data/tontechnik.db "SELECT version_num FROM alembic_version;"   # 021
 ```
 
 ### Geschützte Namen
@@ -497,6 +498,24 @@ auf den nächsten Beitrag. Getestet mit den Beispiel-PDFs der Liedanzeige und im
 Mini-Rechner selbst und in einem echten Gottesdienst noch nicht.
 
 Details in [betrieb.md](betrieb.md), Abschnitt 5j.
+
+## 2l. Typwahl beim Track-Start, Automatik im Schatten, Lücken ergänzen (16. November 2026)
+
+- **Typwahl** nach „Track starten“: oben ein breiter Knopf „✓ … übernehmen“, darunter vier
+  große Kacheln (Predigt, Chorlied, Orchester, Gruppenlied — Einstellungen → Beitragsarten →
+  „Häufig“), alle übrigen Arten klein, aber sofort sichtbar.
+- **Schattenmodus:** Die Erkennung läuft bei jeder Aufnahme mit, auch bei ausgeschaltetem
+  Automodus, und setzt dann keine Marker. Ihre Einschätzung des laufenden Tracks ist der
+  Vorschlag im breiten Knopf; ohne Einschätzung gilt der nächste Punkt der Vorlage.
+- **Lücken ergänzen:** Nach einer Aufnahme ohne Automatik trägt sie die unmarkierten Bereiche
+  als Tracks mit Herkunft `luecke_auto` nach. Die werden nie exportiert, bis jemand den Typ
+  bestätigt; Hand-Tracks bleiben unverändert.
+- Migration **021**: `marker_types.haeufig`, `markers.quelle` (`hand` | `automatik` |
+  `luecke_auto`). Getestet mit Unit-Tests und an einer Kopie der echten Datenbank (194 Marker,
+  50 davon als `automatik` übernommen), im Browser gegen einen nachgebauten Audio-Dienst.
+  **Noch nie im Gottesdienst gelaufen.** Wie gut der Vorschlag trifft, ist ungemessen.
+
+Details in [betrieb.md](betrieb.md), Abschnitt 5k.
 
 ---
 

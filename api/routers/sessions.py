@@ -13,6 +13,7 @@ import httpx
 
 import automode_sync
 import einstellungen
+import ergaenzen
 import ki_live
 import session_dokument
 from database import get_db
@@ -225,9 +226,13 @@ async def set_marker_type(marker_id: int, req: MarkerTypeRequest, db: AsyncSessi
     if marker is None:
         raise HTTPException(status_code=404, detail=f"Marker {marker_id} nicht gefunden")
     marker.marker_type = req.marker_type
+    # Ein Mensch hat den Typ eines ergänzten Tracks bestätigt oder geändert — auch mit
+    # demselben Typ. Ab jetzt ist es ein Hand-Track und geht normal in den Export.
+    if ergaenzen.gesperrt(marker):
+        marker.quelle = ergaenzen.QUELLE_HAND
     await db.commit()
     await session_dokument.schreiben(marker.session_id, db)
-    return {"id": marker.id, "marker_type": marker.marker_type}
+    return {"id": marker.id, "marker_type": marker.marker_type, "quelle": marker.quelle}
 
 
 @router.get("/transcript")
@@ -277,8 +282,19 @@ async def resume_session(db: AsyncSession = Depends(get_db)):
     return data
 
 
+async def _automatik_an() -> bool:
+    """Läuft der Automodus? Vor dem Stopp fragen — danach beendet er sich selbst."""
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            r = await client.get(f"{AUDIO_SERVICE_URL}/api/session/automode")
+        return r.status_code == 200 and bool(r.json().get("aktiv"))
+    except (httpx.HTTPError, ValueError):
+        return False
+
+
 @router.post("/stop")
 async def stop_session(db: AsyncSession = Depends(get_db)):
+    automatik_an = await _automatik_an()
     async with httpx.AsyncClient(timeout=30.0) as client:
         try:
             response = await client.post(f"{AUDIO_SERVICE_URL}/api/session/stop")
@@ -317,6 +333,12 @@ async def stop_session(db: AsyncSession = Depends(get_db)):
                 data["manual_segments"] = refine_result.skipped_manual
             except Exception as exc:
                 data["refine_error"] = str(exc)
+
+        # Manuell aufgenommen: was niemand markiert hat (Gebet, Gemeindegesang, Ansagen),
+        # trägt die Automatik im Hintergrund nach — als ergänzt, nie exportiert.
+        if await ergaenzen.soll_fuellen(db, active.id, automatik_an):
+            ergaenzen.starten(active.id)
+            data["luecken_fuellen"] = True
     return data
 
 
@@ -441,6 +463,7 @@ async def list_active_markers(db: AsyncSession = Depends(get_db)):
             "nudge_manual": bool(m.nudge_manual),
             "ended_at_ts": m.ended_at_ts,
             "audio_service_index": m.audio_service_index,
+            "quelle": m.quelle,
         }
         for m in markers
     ]
@@ -498,13 +521,35 @@ async def nudge_marker_endpoint(
 
 
 @router.get("/automode")
-async def automode_status():
+async def automode_status(db: AsyncSession = Depends(get_db)):
+    """Stand der Automatik — eingeschaltet oder im Schatten — samt Vorschlag für den
+    laufenden Track, solange der noch keinen Typ hat."""
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             r = await client.get(f"{AUDIO_SERVICE_URL}/api/session/automode")
-            return r.json()
-    except httpx.HTTPError:
+            daten = r.json()
+    except (httpx.HTTPError, ValueError):
         return {"aktiv": False, "beitraege": [], "fehler": "Audio-Dienst nicht erreichbar"}
+    if isinstance(daten, dict):
+        daten["vorschlag"] = await _vorschlag(db, daten.get("beitraege") or [])
+    return daten
+
+
+async def _vorschlag(db: AsyncSession, beitraege: list) -> Optional[dict]:
+    """Was die Automatik vom offenen, noch unbenannten Track hält — für den breiten Knopf
+    „✓ … übernehmen“. Nichts, wenn sie keine Einschätzung hat; dann nimmt die Oberfläche
+    den nächsten Punkt der Gottesdienst-Vorlage."""
+    active = await _get_active_session(db)
+    if active is None:
+        return None
+    offen = (await db.execute(
+        select(Marker).where(Marker.session_id == active.id, Marker.ended_at_ts.is_(None))
+        .order_by(Marker.placed_at_ts.desc()))).scalars().first()
+    if offen is None or offen.marker_type != "Unbenannt":
+        return None
+    typ = ergaenzen.vorschlag(beitraege, float(offen.placed_at_ts) + float(offen.start_nudge or 0.0),
+                              set(typen.aktuell.beitragsarten))
+    return {"marker_id": offen.id, "typ": typ} if typ else None
 
 
 @router.post("/automode/{schalter}")

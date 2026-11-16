@@ -106,7 +106,8 @@ async def spuren(session_id: int, db: AsyncSession = Depends(get_db)) -> dict:
         m, ins = marker[seg["marker_id"]], auswertung.get(seg["marker_id"])
         tracks.append({
             **{k: seg[k] for k in ("marker_id", "marker_type", "index", "start_seconds", "end_seconds",
-                                   "duration_seconds", "teile", "exportieren", "nas_nr")},
+                                   "duration_seconds", "teile", "exportieren", "nas_nr",
+                                   "quelle", "gesperrt")},
             "laeuft": m.ended_at_ts is None and session.status in ("recording", "paused"),
             "luecken": sorted(luecken.get(m.id, []), key=lambda eintrag: eintrag["von_s"]),
             "exportiert": seg["export"] is not None,
@@ -240,9 +241,12 @@ async def track_teilen(marker_id: int, req: Teilen, db: AsyncSession = Depends(g
     laeuft = marker.ended_at_ts is None and session.status in ("recording", "paused")
     schon = await _schon_exportiert(db, session.id)
 
+    # Der hintere Teil erbt die Herkunft: ein geteilter ergänzter Track bleibt gesperrt,
+    # bis jemand seinen Typ bestätigt — Teilen ist keine Bestätigung.
     hinten = Marker(session_id=session.id, marker_type=typ, placed_at_ts=round(req.bei_s, 3),
                     ended_at_ts=None if laeuft else round(ende, 3),
-                    placed_at_wall=marker.placed_at_wall, nudge_manual=True)
+                    placed_at_wall=marker.placed_at_wall, nudge_manual=True,
+                    quelle=marker.quelle)
     marker.ended_at_ts = round(req.bei_s, 3)
     marker.end_nudge = 0.0
     marker.nudge_manual = True

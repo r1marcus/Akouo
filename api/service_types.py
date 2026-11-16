@@ -29,6 +29,10 @@ MARKER_TYPES = [
     "Gemeindegesang", "Kinderlied", "Gebet", "Ansage", "Vermeldungen",
 ]
 
+# Große Kacheln beim Track-Start — die häufigsten Beiträge in echten Gottesdiensten.
+# Rückfall, solange die Datenbank noch nichts sagt (marker_types.haeufig, Migration 021).
+HAEUFIGE_MARKER_TYPES = ["Predigt", "Chorlied", "Orchester", "Gruppenlied"]
+
 # Wird markiert, damit der Ablauf vollständig dokumentiert ist, aber beim
 # Sammel-Export übersprungen. Einzeln exportieren bleibt möglich.
 NICHT_EXPORTIEREN = ("Gemeindegesang", "Kinderlied", "Gebet", "Ansage", "Vermeldungen")

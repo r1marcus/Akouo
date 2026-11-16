@@ -128,6 +128,10 @@ class Marker(Base):
     nudge_manual: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     ended_at_ts: Mapped[Optional[float]] = mapped_column(sa_Float, nullable=True)  # track end (None = still open)
     audio_service_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Wer den Marker gesetzt hat: "hand", "automatik" oder "luecke_auto" (nach dem Stopp
+    # ergänzt, wo von Hand nichts markiert war). luecke_auto wird nie exportiert, bis ein
+    # Mensch den Typ bestätigt — dann wird daraus "hand". Siehe api/ergaenzen.py.
+    quelle: Mapped[str] = mapped_column(String, nullable=False, default="hand", server_default="hand")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
@@ -342,6 +346,8 @@ class MarkerType(Base):
     dauer_min: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     dauer_max: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     geschuetzt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Große Kachel beim Track-Start. Immer dieselben an derselben Stelle, der Rest klein darunter.
+    haeufig: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
