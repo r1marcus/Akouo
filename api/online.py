@@ -142,9 +142,12 @@ def _mit_art(ereignis: dict, gottesdienstart: Optional[str], thema: Optional[str
 
 def eintrag(nas_ordner: str, dateiname: str, beitragsart: str, nr: int,
             auswertung=None, gottesdienstart: Optional[str] = None,
-            thema: Optional[str] = None) -> Optional[dict]:
+            thema: Optional[str] = None, quelle: str = "hand") -> Optional[dict]:
     """Der Eintrag für den Sammelimport der Gemeinde-App — oder None, wenn der Ordner
-    keinem Gottesdienst zuzuordnen ist (Hochzeiten, Sonstiges)."""
+    keinem Gottesdienst zuzuordnen ist (Hochzeiten, Sonstiges) oder der Track von der
+    Automatik ergänzt und noch nicht bestätigt ist (siehe api/ergaenzen.py)."""
+    if quelle == "luecke_auto":
+        return None
     if not nas_ordner.startswith("Gottesdienste/"):
         return None
     ereignis = ereignis_aus_ordner(nas_ordner.split("/", 1)[1])

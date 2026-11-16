@@ -60,6 +60,7 @@ def typen_bereitstellen(stand: "typen.Typen") -> None:
     templates.env.globals["service_types"] = stand.gottesdienstarten
     templates.env.globals["primary_service_types"] = stand.haupt_gottesdienstarten
     templates.env.globals["marker_types"] = stand.beitragsarten
+    templates.env.globals["haeufige_beitragsarten"] = stand.haeufige_beitragsarten
 
 
 typen.bei_aenderung(typen_bereitstellen)

@@ -519,8 +519,18 @@
         try {
           await anfrage(`/api/sessions/markers/${t.marker_id}/type`, json('PATCH', {marker_type: typ}));
           t.marker_type = typ;
+          t.gesperrt = false;          // ein von Hand gewählter Typ bestätigt den Track
           this.geaendert = true;
           this.zeichnen();
+        } catch (e) { toast(e.message); }
+      },
+      // Ergänzten Track mit seinem Typ übernehmen — ab dann ein Hand-Track
+      async bestaetigen() {
+        const t = this.track;
+        try {
+          await anfrage(`/api/sessions/markers/${t.marker_id}/type`, json('PATCH', {marker_type: t.marker_type}));
+          t.gesperrt = false;
+          this.geaendert = true;
         } catch (e) { toast(e.message); }
       },
       async angabenSpeichern() {

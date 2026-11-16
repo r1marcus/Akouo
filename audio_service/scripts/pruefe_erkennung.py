@@ -46,9 +46,13 @@ def marker_der_session(con, sid):
     if s is None:
         return None, []
     wav = pathlib.Path(s["wav_path"] or "")
+    # Von der Automatik ergänzte Tracks sind ihre eigene Ausgabe, keine Wahrheit — wer sie
+    # mitzählt, misst die Erkennung an sich selbst. Erst ein bestätigter wird "hand".
+    spalten = {z[1] for z in con.execute("pragma table_info(markers)")}
+    ohne_ergaenzte = " and quelle != 'luecke_auto'" if "quelle" in spalten else ""
     marker = con.execute(
-        "select * from markers where session_id=? and ended_at_ts is not null "
-        "order by placed_at_ts", (sid,)).fetchall()
+        "select * from markers where session_id=? and ended_at_ts is not null"
+        + ohne_ergaenzte + " order by placed_at_ts", (sid,)).fetchall()
     echte = [(m["placed_at_ts"] + (m["start_nudge"] or 0),
               m["ended_at_ts"] + (m["end_nudge"] or 0),
               m["marker_type"]) for m in marker]

@@ -82,7 +82,7 @@ async def alles_lesen(db: AsyncSession = Depends(get_db)):
              "exportieren": b.exportieren, "klang_klasse": b.klang_klasse,
              "anker": b.anker, "auto_marker": b.auto_marker,
              "dauer_min": b.dauer_min, "dauer_max": b.dauer_max,
-             "geschuetzt": b.geschuetzt,
+             "geschuetzt": b.geschuetzt, "haeufig": b.haeufig,
              "anzeige_en": b.anzeige_en, "anzeige_ru": b.anzeige_ru}
             for b in beitraege
         ],
@@ -240,6 +240,8 @@ class BeitragEingabe(BaseModel):
     klang_klasse: Optional[str] = None
     anker: Optional[bool] = None
     auto_marker: Optional[bool] = None
+    # Große Kachel beim Track-Start
+    haeufig: Optional[bool] = None
     dauer_min: Optional[int] = None
     dauer_max: Optional[int] = None
     sort_order: Optional[int] = None
@@ -294,6 +296,7 @@ async def beitrag_anlegen(eingabe: BeitragEingabe, db: AsyncSession = Depends(ge
         klang_klasse=klasse,
         anker=bool(eingabe.anker),
         auto_marker=True if eingabe.auto_marker is None else bool(eingabe.auto_marker),
+        haeufig=bool(eingabe.haeufig),
         dauer_min=eingabe.dauer_min,
         dauer_max=eingabe.dauer_max,
         # Beim Anlegen mitnehmen, nicht nur beim Aendern: ueber die API (und spaeter
@@ -347,7 +350,7 @@ async def beitrag_aendern(art_id: int, eingabe: BeitragEingabe,
     _dauer_pruefen(neu_min, neu_max)
     art.dauer_min, art.dauer_max = neu_min, neu_max
 
-    for feld in ("active", "exportieren", "anker", "auto_marker", "sort_order"):
+    for feld in ("active", "exportieren", "anker", "auto_marker", "haeufig", "sort_order"):
         wert = getattr(eingabe, feld)
         if wert is not None:
             setattr(art, feld, wert)

@@ -250,6 +250,11 @@
                             <input type="checkbox" :checked="b.active" class="accent-emerald-600"
                                    @change="beitragAendern(b, {active: $event.target.checked})"> {{ t("Knopf sichtbar") }}
                         </label>
+                        {# Große Kachel beim Track-Start; alle anderen stehen klein darunter #}
+                        <label class="flex items-center gap-1.5" title="{{ t('Beim Track-Start als große Kachel, immer an derselben Stelle') }}">
+                            <input type="checkbox" :checked="b.haeufig" class="accent-emerald-600"
+                                   @change="beitragAendern(b, {haeufig: $event.target.checked})"> {{ t("Häufig") }}
+                        </label>
                         <label class="flex items-center gap-1.5">
                             <input type="checkbox" :checked="b.exportieren" class="accent-emerald-600"
                                    @change="beitragAendern(b, {exportieren: $event.target.checked})"> {{ t("im Sammel-Export") }}

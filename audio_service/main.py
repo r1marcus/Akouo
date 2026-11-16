@@ -102,6 +102,9 @@ async def session_start(req: SessionStartRequest):
     if result["status"] == "error":
         raise HTTPException(status_code=409, detail=result["message"])
     transcriber.start(result["wav_path"])
+    # Die Erkennung läuft immer mit, auch ohne Automodus — im Schatten, ohne Marker.
+    # Sie liefert den Vorschlag beim Track-Start (api/ergaenzen.py).
+    await auto_modus.schatten_starten()
     return result
 
 
@@ -465,6 +468,9 @@ async def session_monitor():
 
 @app.get("/api/session/automode")
 async def automode_status():
+    # Nach einem Neustart des Dienstes mitten in der Aufnahme fehlt der Schatten — die API
+    # fragt alle zwei Sekunden, also holt er sich hier wieder ein.
+    await auto_modus.schatten_starten()
     return auto_modus.status()
 
 
@@ -656,6 +662,13 @@ class SegmentExportRequest(BaseModel):
     # Name — ohne Klasse entscheidet der Name, siehe laufzeit.klasse_fuer().
     klang_klasse: Optional[str] = None
     marker_type: Optional[str] = None
+    # Herkunft des Markers. "luecke_auto" = nach dem Stopp von der Automatik ergänzt und
+    # von niemandem bestätigt — geht nie hinaus (api/ergaenzen.py).
+    quelle: Optional[str] = None
+
+
+# Was nie geschnitten und hochgeladen wird, egal was die API schickt
+NIE_EXPORTIEREN_QUELLEN = {"luecke_auto"}
 
 
 @app.post("/api/session/export")
@@ -695,6 +708,11 @@ async def session_segment_export(req: SegmentExportRequest):
     NAS failures never block local export — caller sees nas_status='failed' but
     keeps the local mp3.
     """
+    # Zweite Sperre neben der API: ein ergänzter, unbestätigter Track geht weder aufs NAS
+    # noch ins CopyCenter noch in die Gemeinde-App.
+    if req.quelle in NIE_EXPORTIEREN_QUELLEN:
+        raise HTTPException(status_code=409,
+                            detail="Von der Automatik ergänzt — erst den Typ bestätigen, dann exportieren")
     wav = pathlib.Path(req.wav_path)
     if not wav.exists():
         raise HTTPException(status_code=404, detail=f"WAV not found: {wav}")

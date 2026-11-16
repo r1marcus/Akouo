@@ -41,6 +41,11 @@ ZEIGER_NACHLAUF_S = 20.0
 # eine Code-Aenderung — fuer ein veroeffentlichtes Projekt der falsche Weg.
 PROGRAMM_AUTOMATISCH = os.environ.get("PROGRAMM_AUTOMATISCH", "1") == "1"
 
+# Schattenmodus: Die Erkennung läuft bei jeder Aufnahme mit, auch wenn der Automodus aus
+# ist. Sie setzt dann keine Marker (die setzt die API nur bei `aktiv`), liefert aber den
+# Vorschlag beim Track-Start. Abschaltbar über AUTOMATIK_SCHATTEN=0 in der .env.
+SCHATTEN = os.environ.get("AUTOMATIK_SCHATTEN", "1") == "1"
+
 # Beiträge, die der Klang sicher erkennt: eine Predigt ist lange Einzelrede, ein
 # Orchester ist instrumental. Sie dienen als Anker.
 #
@@ -126,7 +131,7 @@ class AutoModus:
         if neu:
             self.vorgabe = {"kennung": kennung, "eintraege": list(eintraege or [])}
             self._zeiger = []
-            if self.aktiv:
+            if self.aktiv or self.laeuft:      # eingeschaltet oder im Schatten
                 self.programm = programm_modul.Programm.aus_vorgabe(self.vorgabe["eintraege"])
         if zeiger is not None and (not self._zeiger or self._zeiger[-1][1] != zeiger):
             self._zeiger.append((self._aufnahme_s(), int(zeiger)))
@@ -157,13 +162,25 @@ class AutoModus:
         return stand
 
     # ── Steuerung ────────────────────────────────────────────────────────────
-    async def start(self) -> dict:
-        if self.aktiv:
-            return self.status()
+    @property
+    def laeuft(self) -> bool:
+        """Liest die Schleife gerade mit — eingeschaltet oder im Schatten?"""
+        return self._task is not None and not self._task.done()
+
+    async def schatten_starten(self) -> None:
+        """Die Erkennung ohne Marker mitlaufen lassen. Tut nichts, wenn sie schon läuft,
+        keine Aufnahme läuft oder der Schatten abgeschaltet ist."""
+        if not SCHATTEN or self.laeuft or self._recorder is None:
+            return
         status = self._recorder.status()
-        if status.get("state") not in ("recording", "paused"):
-            return {"status": "error", "message": "Automodus braucht eine laufende Aufnahme"}
-        self._wav = pathlib.Path(status["wav_path"])
+        if status.get("state") not in ("recording", "paused") or not status.get("wav_path"):
+            return
+        self._neu_beginnen(status["wav_path"])
+        self._task = asyncio.create_task(self._schleife())
+
+    def _neu_beginnen(self, wav_path) -> None:
+        """Von der ersten Sekunde der Aufnahme an neu lesen."""
+        self._wav = pathlib.Path(wav_path)
         self._pegel, self._spur, self.beitraege, self._naechste_nr = [], [], [], 1
         self.programm = programm_modul.Programm.aus_vorgabe(
             self.vorgabe["eintraege"] if self.vorgabe else [])
@@ -172,20 +189,43 @@ class AutoModus:
         self._transkript_gelesen_bis = 0.0
         self._ansage_zuletzt = -1e9
         self.fehler = None
+
+    async def start(self) -> dict:
+        if self.aktiv:
+            return self.status()
+        status = self._recorder.status()
+        if status.get("state") not in ("recording", "paused"):
+            return {"status": "error", "message": "Automodus braucht eine laufende Aufnahme"}
+        if self.laeuft:
+            # Der Schatten hat die Aufnahme schon ab der ersten Sekunde gelesen. Er wird
+            # einfach scharf geschaltet: die API legt für alles bisher Erkannte Marker an,
+            # genau wie früher nach dem Einschalten. Neu anfangen hieße, ihn abzubrechen,
+            # während ein Analysefaden noch in seine Listen schreibt.
+            self.aktiv = True
+            return self.status()
+        self._neu_beginnen(status["wav_path"])
         self.aktiv = True
         self._task = asyncio.create_task(self._schleife())
         return self.status()
 
     async def stop(self) -> dict:
+        """Automodus aus. Die Erkennung läuft im Schatten weiter (ohne Marker), solange
+        aufgenommen wird — sie liefert weiter den Vorschlag beim Track-Start."""
         self.aktiv = False
+        if not SCHATTEN:
+            self._abbrechen()
+        return self.status()
+
+    def _abbrechen(self) -> None:
         if self._task:
             self._task.cancel()
             self._task = None
-        return self.status()
 
     def status(self) -> dict:
         return {
             "aktiv": self.aktiv,
+            # Läuft ohne Marker mit: Vorschläge ja, Marker nein
+            "schatten": self.laeuft and not self.aktiv,
             "gelesen_s": round(len(self._pegel) * self._block_s, 1),
             "fehler": self.fehler,
             "beitraege": [asdict(b) for b in self.beitraege],
@@ -197,14 +237,20 @@ class AutoModus:
     # ── Schleife ─────────────────────────────────────────────────────────────
     async def _schleife(self):
         try:
-            while self.aktiv:
+            while True:
                 await asyncio.sleep(TAKT_S)
-                zustand = self._recorder.status().get("state")
-                if zustand not in ("recording", "paused"):
+                rek = self._recorder.status()
+                zustand = rek.get("state")
+                # Eine neue Aufnahme, bevor dieser Takt das Ende gesehen hat (Stopp und
+                # Start binnen drei Sekunden), gilt ebenfalls als Ende dieser hier.
+                andere = rek.get("wav_path") and pathlib.Path(rek["wav_path"]) != self._wav
+                if zustand not in ("recording", "paused") or andere:
                     # Aufnahme vorbei: der Modus hat nichts mehr zu tun. Bleibt er an,
                     # zeigt das Dashboard weiter die Beiträge der alten Session und
-                    # liest an einer Datei, die niemand mehr schreibt.
-                    await self.stop()
+                    # liest an einer Datei, die niemand mehr schreibt. Gilt für den
+                    # Schatten genauso.
+                    self.aktiv = False
+                    self._task = None
                     self.beitraege, self._pegel, self._spur = [], [], []
                     self.programm = programm_modul.Programm()
                     # Das Programm galt für diesen Gottesdienst, nicht für den nächsten

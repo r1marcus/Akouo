@@ -75,8 +75,11 @@ async def export_check(session_id: int, ids: str = "", station: Optional[bool] =
 
     segments = await _build_segments(session, db)
     gewuenscht = {int(x) for x in ids.split(",") if x.strip().isdigit()}
-    auswahl = [s for s in segments if (s["marker_id"] in gewuenscht if gewuenscht else s["exportieren"])]
-    uebersprungen = [s for s in segments if not gewuenscht and not s["exportieren"]]
+    # Von der Automatik ergänzte Tracks gehen nie mit, auch nicht ausdrücklich gewählt
+    auswahl = [s for s in segments if not s["gesperrt"]
+               and (s["marker_id"] in gewuenscht if gewuenscht else s["exportieren"])]
+    uebersprungen = [s for s in segments if s["gesperrt"]
+                     or (not gewuenscht and not s["exportieren"])]
 
     started = session.started_at or datetime.now()
     ordner, ordner_fest = await _ordner_vorschau(session, started, db)
@@ -160,7 +163,8 @@ async def export_check(session_id: int, ids: str = "", station: Optional[bool] =
         "station": station_info,
         "online": {"an": online and ist_gottesdienst, "ereignis": ereignis},
         "tracks": tracks,
-        "uebersprungen": [{"nr": s["index"], "typ": s["marker_type"]} for s in uebersprungen],
+        "uebersprungen": [{"nr": s["index"], "typ": s["marker_type"], "ergaenzt": s["gesperrt"]}
+                          for s in uebersprungen],
         "hinweise": allgemein,
     }
 

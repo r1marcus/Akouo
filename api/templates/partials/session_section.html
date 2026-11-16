@@ -86,7 +86,8 @@
       <div class="mt-0.5 text-xs text-zinc-500"
            x-text="auto.fehler ? auto.fehler
                    : (auto.aktiv ? tr('setzt Marker selbständig — Typ jederzeit änderbar')
-                                 : tr('aus — Tracks von Hand markieren'))"></div>
+                                 : (auto.schatten ? tr('aus — Tracks von Hand markieren, die Automatik macht nur Vorschläge')
+                                                  : tr('aus — Tracks von Hand markieren')))"></div>
     </div>
     <button type="button" @click="toggleAuto()" :disabled="autoBusy"
             :aria-pressed="auto.aktiv"
@@ -119,6 +120,8 @@ function sessionPanel() {
     markers: [],
     pendingTracks: [],
     markerTypes: window.MARKER_TYPES || [],
+    // Große Kacheln beim Track-Start — Einstellungen → Beitragsarten → „Häufig“
+    haeufigeTypen: {{ haeufige_beitragsarten | default([]) | tojson }},
     busyTrack: false,
 
     // Level curve of the running recording: peak dBFS per block, read from the growing WAV.
@@ -345,6 +348,7 @@ function sessionPanel() {
       try {
         await this.post('/api/sessions/marker', {marker_type: 'Unbenannt'});
         await this.loadMarkers();
+        this.pollAuto();               // Vorschlag der Automatik gleich holen
         window.dispatchEvent(new CustomEvent('marker:placed'));
       } catch (e) {
         this.notifyError(tr('Track starten fehlgeschlagen:') + ' ' + e.message);
@@ -438,6 +442,20 @@ function sessionPanel() {
       } finally {
         this.autoBusy = false;
       }
+    },
+    // Alle aktiven Beitragsarten, die keine große Kachel haben — klein darunter
+    weitereTypen() {
+      return this.markerTypes.filter(t => !this.haeufigeTypen.includes(t));
+    },
+    // Breiter Knopf beim Track-Start: zuerst die Einschätzung der Automatik (läuft auch
+    // ausgeschaltet im Schatten mit), sonst der nächste Punkt aus der Gottesdienst-Vorlage.
+    vorschlag() {
+      const offen = this.openMarker();
+      if (!offen || offen.marker_type !== 'Unbenannt') return null;
+      const v = this.auto && this.auto.vorschlag;
+      if (v && v.marker_id === offen.id && v.typ) return {typ: v.typ, quelle: 'automatik'};
+      if (this.pendingTracks.length) return {typ: this.pendingTracks[0], quelle: 'ablauf'};
+      return null;
     },
     // Der laufende Beitrag, so wie die Automatik ihn gerade einschätzt
     autoOffen() {
