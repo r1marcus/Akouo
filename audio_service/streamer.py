@@ -7,6 +7,7 @@ While streaming it sets recorder.stream_enabled so the callback fills _str_q at 
 import asyncio
 import os
 import queue
+import time
 from datetime import datetime
 from typing import Optional
 
@@ -39,6 +40,15 @@ class StreamAdapter:
         self._is_streaming: bool = False
         self.start_time: Optional[datetime] = None
         self._stream_target: Optional[str] = None
+        # Ob wirklich gesendet wird, nicht nur ob der Knopf gedrückt ist: gezählt wird,
+        # was FFmpeg tatsächlich abgenommen hat. Steht der Zähler, hängt der Encoder
+        # oder es kommt kein Eingang — beides hört die Gemeinde als Stille.
+        self.bytes_sent: int = 0
+        self._last_data: Optional[float] = None   # time.monotonic() des letzten Schreibens
+        # Bleibt stehen, bis jemand neu startet oder stoppt. Vorher kippte ein Absturz
+        # nach einer einzigen Abfrage still auf „idle" — die Oberfläche zeigte dann
+        # „Bereit", während der Stream längst tot war.
+        self._failure: Optional[str] = None
 
     async def start(self, stream_target: str) -> dict:
         if self._is_streaming:
@@ -75,6 +85,9 @@ class StreamAdapter:
                 break
         stream_enabled.set()
         self._is_streaming = True
+        self._failure = None
+        self.bytes_sent = 0
+        self._last_data = None
         self.start_time = datetime.now()
         self._stream_target = stream_target
         self._drain_task = asyncio.create_task(self._drain_loop())
@@ -96,7 +109,10 @@ class StreamAdapter:
                             self._process.stdin.write(chunk)
                         except (BrokenPipeError, ConnectionResetError):
                             self._is_streaming = False
+                            self._failure = "FFmpeg pipe closed"
                             break
+                        self.bytes_sent += len(chunk)
+                        self._last_data = time.monotonic()
                         chunks_since_drain += 1
                 # Pitfall 4: drain transport buffer ~1/sec to prevent unbounded asyncio buffer
                 if chunks_since_drain >= 43 and self._process and self._process.stdin:
@@ -104,6 +120,7 @@ class StreamAdapter:
                         await self._process.stdin.drain()
                     except (BrokenPipeError, ConnectionResetError):
                         self._is_streaming = False
+                        self._failure = "FFmpeg pipe closed"
                         break
                     chunks_since_drain = 0
                 await asyncio.sleep(0.01)
@@ -114,6 +131,17 @@ class StreamAdapter:
 
     async def stop(self) -> dict:
         if not self._is_streaming or self._process is None:
+            if self._failure:
+                # Gestoppt wird hier vor allem die Fehleranzeige. Lebt FFmpeg nach einem
+                # abgerissenen Rohr noch, geht er mit.
+                self._failure = None
+                if self._process is not None and self._process.returncode is None:
+                    self._process.kill()
+                    await self._process.wait()
+                self._process = None
+                self.start_time = None
+                self._stream_target = None
+                return {"status": "stopped", "duration": 0}
             return {"status": "error", "message": "Not streaming"}
         from recorder import stream_enabled
         stream_enabled.clear()
@@ -145,9 +173,15 @@ class StreamAdapter:
         if self._is_streaming and self._process is not None:
             if self._process.returncode is not None:
                 self._is_streaming = False
+                self._failure = "FFmpeg exited unexpectedly"
                 from recorder import stream_enabled
                 stream_enabled.clear()
-                return {"status": "error", "message": "FFmpeg exited unexpectedly"}
-            elapsed = int((datetime.now() - self.start_time).total_seconds()) if self.start_time else 0
-            return {"status": "streaming", "elapsed_seconds": elapsed}
+            else:
+                elapsed = int((datetime.now() - self.start_time).total_seconds()) if self.start_time else 0
+                since = (round(time.monotonic() - self._last_data, 1)
+                         if self._last_data is not None else None)
+                return {"status": "streaming", "elapsed_seconds": elapsed,
+                        "bytes_sent": self.bytes_sent, "seconds_since_data": since}
+        if self._failure:
+            return {"status": "error", "message": self._failure}
         return {"status": "idle"}

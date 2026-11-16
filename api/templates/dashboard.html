@@ -114,26 +114,8 @@ function checklistBadge() {
              hx-swap="innerHTML">
             {% include "partials/streaming_status.html" %}
         </div>
-        <div class="mt-5">
-            <button x-show="!streaming"
-                    hx-post="/api/streaming/start"
-                    hx-target="#streaming-status"
-                    hx-swap="innerHTML"
-                    @htmx:response-error="notify(tr('Stream konnte nicht starten:') + ' ' + errorDetail($event.detail.xhr))"
-                    class="btn w-full min-h-14 text-base bg-emerald-600 text-white hover:bg-emerald-500">
-                <svg class="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9.5-5.5z"/></svg>
-                {{ t("Stream starten") }}
-            </button>
-            <button x-show="streaming" x-cloak
-                    hx-post="/api/streaming/stop"
-                    hx-target="#streaming-status"
-                    hx-swap="innerHTML"
-                    @htmx:response-error="notify(tr('Stream konnte nicht stoppen:') + ' ' + errorDetail($event.detail.xhr))"
-                    class="btn w-full min-h-14 text-base bg-white/[0.06] text-zinc-100 hover:bg-white/10">
-                <span class="w-3 h-3 rounded-sm bg-zinc-300"></span>
-                {{ t("Stream stoppen") }}
-            </button>
-        </div>
+        {# Start/Stopp sitzt seit 16.11. in der Kopfzeile, damit er von jeder Seite aus
+           erreichbar ist (Tontechnik-Treffen). Hier bleibt die ausführliche Anzeige. #}
     </section>
     </div>
 
