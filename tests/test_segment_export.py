@@ -550,3 +550,52 @@ def test_endpoint_vermeldungen_suchen(audio_client, monkeypatch):
     # Nur Aufnahmen aus dem Aufnahmeordner
     fremd = {**nutzlast, "wav_path": "/etc/hosts"}
     assert client.post("/api/session/vermeldungen/suchen", json=fremd).status_code == 400
+
+
+# ─── Gegenproben des Prüfers (Integration 2026-11-16) ─────────────────────────
+
+def test_pruefer_vermeldungen_dateiname_ohne_grossschreibung(audio_client, tmp_path):
+    """Ein Aufrufer ohne marker_type, der den Dateinamen klein schreibt, kommt nicht durch."""
+    client, audio_main, _ = audio_client
+    wav = tmp_path / "session.wav"
+    _make_silent_wav(wav, duration_ms=4_000)
+    for extra in ({"mp3_filename": "2026-11-08_vermeldungen.mp3"},
+                  {"mp3_filename": "a.mp3", "remote_subpath": "Gottesdienste/x/Track-09 - VERMELDUNGEN.mp3"}):
+        r = client.post("/api/session/segment-export", json={
+            "wav_path": str(wav), "start_seconds": 0.5, "end_seconds": 2.0, **extra})
+        assert r.status_code == 422, extra
+    assert not list(tmp_path.rglob("*.mp3"))
+
+
+def test_pruefer_ergaenzt_ohne_typ_und_mit_harmlosem_namen(audio_client, tmp_path):
+    """quelle luecke_auto allein reicht für die Sperre — auch mit Online-Ersetzen."""
+    client, audio_main, _ = audio_client
+    wav = tmp_path / "session.wav"
+    _make_silent_wav(wav, duration_ms=4_000)
+    r = client.post("/api/session/segment-export", json={
+        "wav_path": str(wav), "start_seconds": 0.5, "end_seconds": 2.0, "mp3_filename": "Predigt.mp3",
+        "quelle": "luecke_auto", "online": {"event": {}, "recording": {}}, "online_ersetzen": True,
+        "allow_overwrite": True})
+    assert r.status_code == 409
+    assert not list(tmp_path.rglob("*.mp3"))
+
+
+def test_pruefer_vermeldungssuche_nicht_an_der_laufenden_aufnahme(audio_client, monkeypatch):
+    """Nur nach dem Stopp: an der wachsenden Datei der laufenden Aufnahme lehnt der Dienst ab."""
+    client, audio_main, _ = audio_client
+    ordner = audio_main.config.output_dir / "sessions" / "2026-11-15_Pruefung_001"
+    ordner.mkdir(parents=True, exist_ok=True)
+    wav = ordner / "aufnahme.wav"
+    _make_silent_wav(wav, duration_ms=1_000)
+    aufgerufen = []
+    monkeypatch.setattr(audio_main.vermeldungen_modul, "finde",
+                        lambda *a, **k: aufgerufen.append(1) or {"eintraege": [], "stuecke": [], "bloecke": []})
+    monkeypatch.setattr(audio_main.continuous_recorder, "status",
+                        lambda: {"state": "recording", "wav_path": str(wav)})
+    nutzlast = {"wav_path": str(wav), "bereiche": [{"von": 0, "bis": 1e7, "grund": "nachlauf"}],
+                "datum": "2026-11-15", "quelle": {"system": "akouo", "session": 1}}
+    assert client.post("/api/session/vermeldungen/suchen", json=nutzlast).status_code == 409
+    assert aufgerufen == []
+    monkeypatch.setattr(audio_main.continuous_recorder, "status", lambda: {"state": "idle"})
+    assert client.post("/api/session/vermeldungen/suchen", json={**nutzlast, "senden": False}).status_code == 200
+    assert aufgerufen == [1]

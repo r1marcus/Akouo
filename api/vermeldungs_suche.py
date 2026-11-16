@@ -57,9 +57,20 @@ def _kanten(m) -> tuple[float, Optional[float]]:
     return start, ende
 
 
+def _ergaenzt(m) -> bool:
+    return getattr(m, "quelle", None) == "luecke_auto"
+
+
 def bereiche(marker: list, exportierbar: Callable[[str], bool]) -> list[dict]:
-    """Wo gesucht wird: [{"von", "bis", "grund"}], Sekunden ab Aufnahmebeginn."""
-    liste = sorted(((m.marker_type, *_kanten(m)) for m in marker), key=lambda x: x[1])
+    """Wo gesucht wird: [{"von", "bis", "grund"}], Sekunden ab Aufnahmebeginn.
+
+    Von der Automatik ergänzte Tracks (quelle luecke_auto, api/ergaenzen.py) zählen für den
+    Anker nicht: Sie sind ungeprüft, und eine als „Predigt“ verkannte Vermeldung schöbe den
+    Suchbereich hinter die Vermeldungen. Außerdem laufen Suche und Ergänzen nach dem Stopp
+    gleichzeitig — mit ihnen hinge das Ergebnis davon ab, wer zuerst fertig ist. Ein
+    ergänzter Track „Vermeldungen“ erweitert die Suche dagegen, schaden kann er dort nicht."""
+    liste = sorted(((m.marker_type, *_kanten(m)) for m in marker if not _ergaenzt(m)),
+                   key=lambda x: x[1])
 
     def ende_von(i: int) -> float:
         typ, start, ende = liste[i]
@@ -75,7 +86,8 @@ def bereiche(marker: list, exportierbar: Callable[[str], bool]) -> list[dict]:
                  if exportierbar(typ) and not nie_exportieren(typ)]
     von = max(0.0, ende_von(anker[-1]) - POLSTER_S) if anker else 0.0
     ergebnis = [{"von": round(von, 2), "bis": BIS_ENDE, "grund": "nachlauf"}]
-    for typ, start, ende in liste:
+    for typ, start, ende in sorted(((m.marker_type, *_kanten(m)) for m in marker),
+                                   key=lambda x: x[1]):
         if typ in VERMELDUNG_TYPEN:
             bis = ende if ende is not None else start + OFFEN_S
             ergebnis.append({"von": round(max(0.0, start - POLSTER_S), 2),

@@ -722,8 +722,9 @@ async def session_segment_export(req: SegmentExportRequest):
     # als Aufnahme in die App. Sie gehen als Entwürfe in die App (oben). Doppelt geprüft:
     # am Typ und am Dateinamen, falls ein Aufrufer den Typ nicht mitschickt.
     ziel_name = pathlib.PurePosixPath((req.remote_subpath or "").replace("\\", "/")).name
-    if req.marker_type in NIE_EXPORTIEREN or any(t in f"{req.mp3_filename} {ziel_name}"
-                                                  for t in NIE_EXPORTIEREN):
+    # Groß/klein egal: „2026-11-08_vermeldungen.mp3“ ist dieselbe Datei.
+    namen = f"{req.mp3_filename} {ziel_name}".casefold()
+    if req.marker_type in NIE_EXPORTIEREN or any(t.casefold() in namen for t in NIE_EXPORTIEREN):
         raise HTTPException(status_code=422, detail="Vermeldungen werden nie exportiert")
 
     wav = pathlib.Path(req.wav_path)
@@ -961,6 +962,12 @@ async def vermeldungen_suchen(req: VermeldungenSuchen):
     Entwürfe einreichen. Bestätigt wird in der App, nicht hier."""
     from datetime import date as _date
     wav = pathlib.Path(_wav_im_aufnahmeordner(req.wav_path))
+    # Nur nach dem Stopp — wie neu-erkennen. Die API fragt erst nach dem Stopp, aber ein
+    # direkter Aufruf an der wachsenden Datei schickte sonst mitten im Gottesdienst Entwürfe.
+    status = continuous_recorder.status()
+    if status.get("state") in ("recording", "paused") and \
+            pathlib.Path(status.get("wav_path") or "").resolve() == wav:
+        raise HTTPException(status_code=409, detail="Aufnahme läuft noch")
     gefunden = await asyncio.to_thread(
         vermeldungen_modul.finde, str(wav), req.bereiche, _date.fromisoformat(req.datum))
     if gefunden is None:

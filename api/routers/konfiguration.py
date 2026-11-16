@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 import einstellungen
 import nas_pfad
 import typen
+import vermeldungs_suche
 from database import get_db
 from models import AnsageRegel, Marker, MarkerType, RecordingSession, ServiceType
 from sprache import uebersetze
@@ -318,6 +319,11 @@ async def beitrag_aendern(art_id: int, eingabe: BeitragEingabe,
         raise HTTPException(status_code=404, detail=uebersetze("Beitragsart nicht gefunden"))
 
     if eingabe.name is not None and eingabe.name.strip() != art.name:
+        # An „Vermeldungen“ hängt die Sperre für jeden Audio-Export (vermeldungs_suche,
+        # Audio-Dienst) und die Suche nach dem Stopp — umbenannt griffe beides nicht mehr.
+        if vermeldungs_suche.nie_exportieren(art.name):
+            raise HTTPException(status_code=409, detail=uebersetze(
+                "„Vermeldungen“ lässt sich nicht umbenennen: daran hängt, dass sie nie exportiert werden"))
         if art.geschuetzt:
             raise HTTPException(
                 status_code=409,
