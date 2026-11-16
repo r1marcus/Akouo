@@ -15,6 +15,7 @@ import automode_sync
 import einstellungen
 import ki_live
 import session_dokument
+import vermeldungs_suche
 from database import get_db
 from models import (RecordingSession, Marker, ServiceTypeTemplate, ChecklistInstance,
                     MarkerLuecke, SegmentExport, SegmentInsight)
@@ -317,6 +318,11 @@ async def stop_session(db: AsyncSession = Depends(get_db)):
                 data["manual_segments"] = refine_result.skipped_manual
             except Exception as exc:
                 data["refine_error"] = str(exc)
+
+        # Vermeldungen suchen und als Entwürfe in die App schicken — im Hintergrund, nach
+        # den Schnittkanten, damit die Suche schon die korrigierten Grenzen sieht.
+        if vermeldungs_suche.AUTOMATISCH:
+            vermeldungs_suche.im_hintergrund(active.id)
     return data
 
 

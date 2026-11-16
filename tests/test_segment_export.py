@@ -480,3 +480,56 @@ def test_rueckspiel_prueft_pfad_und_abtastrate(audio_client, monkeypatch):
     r = client.post("/api/session/rueckspiel", json={"wav_path": str(wav), "from_s": 0, "to_s": 0.5})
     assert r.status_code == 422
     assert r.json()["detail"] == "Die Abtastrate der Aufnahme passt nicht zum Ausgang"
+
+
+# ─── Vermeldungen gehen nie als Audio hinaus ──────────────────────────────────
+
+def test_endpoint_vermeldungen_werden_nie_exportiert(audio_client, tmp_path):
+    client, audio_main, _ = audio_client
+    wav = tmp_path / "session.wav"
+    _make_silent_wav(wav, duration_ms=4_000)
+    for extra in ({"marker_type": "Vermeldungen", "mp3_filename": "a.mp3"},
+                  {"mp3_filename": "2026-11-08_Vermeldungen.mp3"},
+                  {"mp3_filename": "a.mp3", "remote_subpath": "Gottesdienste/x/Track-09 - Vermeldungen.mp3"}):
+        resp = client.post("/api/session/segment-export", json={
+            "wav_path": str(wav), "start_seconds": 0.5, "end_seconds": 2.0, **extra})
+        assert resp.status_code == 422, extra
+    assert not list(tmp_path.rglob("*.mp3"))
+
+
+def test_endpoint_vermeldungen_suchen(audio_client, monkeypatch):
+    """Suchen und einreichen — Sprachmodell, whisper und App nachgebaut."""
+    client, audio_main, _ = audio_client
+    ordner = audio_main.config.output_dir / "sessions" / "2026-11-08_Sonntagabend_001"
+    ordner.mkdir(parents=True, exist_ok=True)
+    wav = ordner / "aufnahme.wav"
+    _make_silent_wav(wav, duration_ms=1_000)
+    gefunden = {"eintraege": [{"art": "hinweis", "titel": "Dank", "beleg": "herzlichen Dank für die Karte"}],
+                "stuecke": [], "bloecke": [[10.0, 70.0]]}
+    monkeypatch.setattr(audio_main.vermeldungen_modul, "finde", lambda *a, **k: gefunden)
+    eingereicht = []
+    monkeypatch.setattr(audio_main.vermeldungen_modul, "einreichen",
+                        lambda c, q, e, w: eingereicht.append((q, e)) or {"pruefen_pfad": "/verwaltung/vermeldungen",
+                                                                          "eintraege": [{"status": "neu"}]})
+    monkeypatch.setattr(audio_main.online_modul, "_anmelden", lambda c: None)
+    nutzlast = {"wav_path": str(wav), "bereiche": [{"von": 0, "bis": 1e7, "grund": "nachlauf"}],
+                "datum": "2026-11-08", "quelle": {"system": "akouo", "session": 37}}
+
+    # online_modul kann ein älteres config-Objekt halten (siehe audio_client) — direkt umstellen
+    monkeypatch.setattr(audio_main.online_modul, "app_eingerichtet", lambda: False)
+    r = client.post("/api/session/vermeldungen/suchen", json=nutzlast).json()
+    assert r["status"] == "nicht_eingerichtet" and eingereicht == []
+
+    monkeypatch.setattr(audio_main.online_modul, "app_eingerichtet", lambda: True)
+    monkeypatch.setattr(audio_main.config, "online_api_url", "https://app.test")
+    assert client.post("/api/session/vermeldungen/suchen",
+                       json={**nutzlast, "senden": False}).json()["status"] == "gefunden"
+    r = client.post("/api/session/vermeldungen/suchen", json=nutzlast).json()
+    assert r["status"] == "gesendet" and r["pruefen_url"] == "https://app.test/verwaltung/vermeldungen"
+    assert eingereicht[0][0]["session"] == 37
+
+    monkeypatch.setattr(audio_main.vermeldungen_modul, "finde", lambda *a, **k: None)
+    assert client.post("/api/session/vermeldungen/suchen", json=nutzlast).status_code == 503
+    # Nur Aufnahmen aus dem Aufnahmeordner
+    fremd = {**nutzlast, "wav_path": "/etc/hosts"}
+    assert client.post("/api/session/vermeldungen/suchen", json=fremd).status_code == 400

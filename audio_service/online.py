@@ -36,6 +36,12 @@ def eingerichtet() -> bool:
                 config.online_api_passwort])
 
 
+def app_eingerichtet() -> bool:
+    """Reicht für alles, was nur die Schnittstelle der App braucht (Vermeldungen, Kalender) —
+    ohne den Speicher, den nur das Online-Stellen von Tracks braucht."""
+    return all([config.online_api_url, config.online_api_email, config.online_api_passwort])
+
+
 def _zeit(sekunden: float) -> str:
     sekunden = max(0.0, sekunden)
     h, rest = divmod(sekunden, 3600)

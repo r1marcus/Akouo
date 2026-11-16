@@ -24,6 +24,7 @@ import einstellungen
 import nas_pfad
 import online as online_modul
 import typen
+import vermeldungs_suche
 from database import get_db
 from models import CopyCenterAblage, Marker, RecordingSession, SegmentExport, SegmentInsight, Setting
 from service_types import CURRENT_SERVICE_KEY
@@ -75,8 +76,11 @@ async def export_check(session_id: int, ids: str = "", station: Optional[bool] =
 
     segments = await _build_segments(session, db)
     gewuenscht = {int(x) for x in ids.split(",") if x.strip().isdigit()}
-    auswahl = [s for s in segments if (s["marker_id"] in gewuenscht if gewuenscht else s["exportieren"])]
-    uebersprungen = [s for s in segments if not gewuenscht and not s["exportieren"]]
+    # Vermeldungen nie — auch nicht einzeln gewählt (routers/segments.py lehnt sie ab)
+    nie = [s for s in segments if vermeldungs_suche.nie_exportieren(s["marker_type"])]
+    auswahl = [s for s in segments if s not in nie
+               and (s["marker_id"] in gewuenscht if gewuenscht else s["exportieren"])]
+    uebersprungen = [s for s in segments if s in nie or (not gewuenscht and not s["exportieren"])]
 
     started = session.started_at or datetime.now()
     ordner, ordner_fest = await _ordner_vorschau(session, started, db)
