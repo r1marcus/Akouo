@@ -129,6 +129,9 @@ def bewerte_stream(data: dict, server: Optional[str]) -> dict:
             still = seit >= DATEN_STILL_S if seit is not None else elapsed >= DATEN_STILL_S
             if still:
                 return {"zustand": "fehler", "text": uebersetze("Keine Audiodaten beim Encoder")}
+            if seit is None:
+                # Noch kein einziges Byte beim Encoder — grün erst mit Daten
+                return {"zustand": "startet", "text": uebersetze("Verbindet mit dem Server…")}
         if server in (None, "bestaetigt"):
             return {"zustand": "live", "text": uebersetze("Live"), "sekunden": elapsed}
         if elapsed < ANLAUF_S:

@@ -214,3 +214,12 @@ def test_dashboard_hat_keinen_zweiten_stream_knopf():
     text = TestClient(app).get("/").text
     assert 'hx-post="/api/streaming/start"' not in text
     assert 'hx-post="/api/streaming/stop"' not in text
+
+
+def test_pruefer_ohne_erste_daten_nicht_gruen():
+    """Gegenprobe: in den ersten Sekunden ohne ein Byte beim Encoder ist der Punkt noch
+    nicht grün — auch bei RTMP, wo kein Server bestätigt."""
+    from routers.streaming import bewerte_stream
+    for server in (None, "bestaetigt"):
+        z = bewerte_stream({"status": "streaming", "elapsed_seconds": 2, "seconds_since_data": None}, server)
+        assert z["zustand"] == "startet"
