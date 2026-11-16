@@ -485,6 +485,18 @@ zwischen „Stream starten" und „Stream stoppen" anhand des echten Zustands vo
 - Ist in den Einstellungen kein Ziel hinterlegt, sendet der Audio-Service an das Ziel aus der `.env`.
 - Das Stoppen einer Aufnahme lässt einen laufenden Stream **weiterlaufen** (seit 18.10.2026) —
   nach dem letzten Lied wird oft noch gesprochen. Der Stream hat seinen eigenen Knopf.
+- **Kopfzeile (seit 16.11.2026):** Start/Stopp und der Zustand sitzen oben in der Leiste, auf
+  jeder Seite. Stoppen fragt nach. Die Dashboard-Karte zeigt nur noch die Einzelheiten.
+  Der Punkt kommt von `GET /api/streaming/health` und heißt:
+  - **grün** — FFmpeg läuft, hat in den letzten 5 s Audio bekommen, und Icecast führt den Mount
+    in `status-json.xsl` (bei RTMP entfällt die Server-Prüfung);
+  - **rot** — Encoder abgestürzt, seit 5 s kein Audio mehr an FFmpeg, oder Audio-Dienst weg.
+    Ein Absturz bleibt rot stehen, bis jemand neu startet oder stoppt;
+  - **gelb** — läuft gerade an (bis 15 s), oder Icecast führt den Mount nicht bzw. ist nicht
+    erreichbar, obwohl lokal gesendet wird;
+  - **grau** — aus.
+  Ist ein Telefon eingerichtet, steht sein Zustand als zweiter Punkt daneben.
+  Icecast wird höchstens alle 10 s gefragt und nur, solange gesendet wird.
 
 ### Weitere Bereiche
 
