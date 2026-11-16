@@ -224,7 +224,7 @@
                class="h-9 min-h-9 w-44 rounded-lg bg-white/[0.05] px-2 text-sm text-zinc-100">
       </div>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
     {% if segments %}
     <button hx-post="/api/sessions/{{ session_id }}/segments/refine"
             hx-target="#segment-review-{{ session_id }}"
@@ -409,9 +409,9 @@
           </div>
           {% if seg.gesperrt %}
           {# Bestätigen oder richtigstellen — erst dann ist es ein Hand-Track #}
-          <div class="flex flex-wrap items-center gap-2 shrink-0"
+          <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full"
                x-data="{ typ: {{ seg.marker_type | tojson | forceescape }} }">
-            <select x-model="typ" class="field h-10 min-h-10 py-0 pr-8 text-sm" style="width: auto"
+            <select x-model="typ" class="field h-10 min-h-10 py-0 pr-8 text-sm" style="width: auto; max-width: 100%"
                     :aria-label="tr('Typ')">
               {% if seg.marker_type not in marker_types %}
               <option value="{{ seg.marker_type }}">{{ anzeige_beitragsart(seg.marker_type) }}</option>
