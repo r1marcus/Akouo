@@ -111,6 +111,9 @@ async def session_start(req: SessionStartRequest):
     if result["status"] == "error":
         raise HTTPException(status_code=409, detail=result["message"])
     transcriber.start(result["wav_path"])
+    # Die Erkennung läuft immer mit, auch ohne Automodus — im Schatten, ohne Marker.
+    # Sie liefert den Vorschlag beim Track-Start (api/ergaenzen.py).
+    await auto_modus.schatten_starten()
     return result
 
 
@@ -474,6 +477,9 @@ async def session_monitor():
 
 @app.get("/api/session/automode")
 async def automode_status():
+    # Nach einem Neustart des Dienstes mitten in der Aufnahme fehlt der Schatten — die API
+    # fragt alle zwei Sekunden, also holt er sich hier wieder ein.
+    await auto_modus.schatten_starten()
     return auto_modus.status()
 
 
@@ -645,6 +651,11 @@ class ExportRequest(BaseModel):
     mp3_path: Optional[str] = None
 
 
+# Was nie als Audio hinausgeht (siehe session_segment_export) — Gegenstück zu
+# api/vermeldungs_suche.py NIE_EXPORTIEREN
+NIE_EXPORTIEREN = ("Vermeldungen",)
+
+
 class SegmentExportRequest(BaseModel):
     wav_path: str
     start_seconds: float
@@ -666,6 +677,13 @@ class SegmentExportRequest(BaseModel):
     # Name — ohne Klasse entscheidet der Name, siehe laufzeit.klasse_fuer().
     klang_klasse: Optional[str] = None
     marker_type: Optional[str] = None
+    # Herkunft des Markers. "luecke_auto" = nach dem Stopp von der Automatik ergänzt und
+    # von niemandem bestätigt — geht nie hinaus (api/ergaenzen.py).
+    quelle: Optional[str] = None
+
+
+# Was nie geschnitten und hochgeladen wird, egal was die API schickt
+NIE_EXPORTIEREN_QUELLEN = {"luecke_auto"}
 
 
 @app.post("/api/session/export")
@@ -705,6 +723,20 @@ async def session_segment_export(req: SegmentExportRequest):
     NAS failures never block local export — caller sees nas_status='failed' but
     keeps the local mp3.
     """
+    # Zweite Sperre neben der API: ein ergänzter, unbestätigter Track geht weder aufs NAS
+    # noch ins CopyCenter noch in die Gemeinde-App.
+    if req.quelle in NIE_EXPORTIEREN_QUELLEN:
+        raise HTTPException(status_code=409,
+                            detail="Von der Automatik ergänzt — erst den Typ bestätigen, dann exportieren")
+    # Vermeldungen gehen nie in einen Export — nicht aufs NAS, nicht auf die Station, nicht
+    # als Aufnahme in die App. Sie gehen als Entwürfe in die App (oben). Doppelt geprüft:
+    # am Typ und am Dateinamen, falls ein Aufrufer den Typ nicht mitschickt.
+    ziel_name = pathlib.PurePosixPath((req.remote_subpath or "").replace("\\", "/")).name
+    # Groß/klein egal: „2026-11-08_vermeldungen.mp3“ ist dieselbe Datei.
+    namen = f"{req.mp3_filename} {ziel_name}".casefold()
+    if req.marker_type in NIE_EXPORTIEREN or any(t.casefold() in namen for t in NIE_EXPORTIEREN):
+        raise HTTPException(status_code=422, detail="Vermeldungen werden nie exportiert")
+
     wav = pathlib.Path(req.wav_path)
     if not wav.exists():
         raise HTTPException(status_code=404, detail=f"WAV not found: {wav}")
@@ -949,43 +981,51 @@ async def uebersetzung_status():
     return uebersetzung.status()
 
 
-# ─── Vermeldungen: lesen, hochladen, zurücknehmen ──────────────────────────
+# ─── Vermeldungen: suchen und als Entwurf in die Gemeinde-App ──────────────
 
-class VermeldungenLesen(BaseModel):
+class VermeldungenSuchen(BaseModel):
     wav_path: str
-    bereiche: list            # [[von_s, bis_s], …] — die Vermeldungen-Tracks
+    bereiche: list            # [{"von": s, "bis": s, "grund": "nachlauf"|"marker"}, …]
     datum: str                # Tag des Gottesdienstes, ISO
+    quelle: Optional[dict] = None   # {"system", "session", …} — siehe docs/vermeldungen-schnittstelle.md
+    senden: bool = True       # False: nur suchen (Prüfstand, Trockenlauf)
 
 
-@app.post("/api/session/vermeldungen")
-async def vermeldungen_lesen(req: VermeldungenLesen):
+@app.post("/api/session/vermeldungen/suchen")
+async def vermeldungen_suchen(req: VermeldungenSuchen):
+    """Nach dem Stopp, im Hintergrund von der API angestoßen: Vermeldungen finden und als
+    Entwürfe einreichen. Bestätigt wird in der App, nicht hier."""
     from datetime import date as _date
-    pfad = pathlib.Path(req.wav_path).parent / "transcript.jsonl"
-    zeilen = []
-    if pfad.exists():
-        for roh in pfad.read_text(encoding="utf-8").splitlines():
-            try:
-                z = json.loads(roh)
-            except ValueError:
-                continue
-            if any(von <= z.get("start", 0) < bis for von, bis in req.bereiche):
-                zeilen.append(z.get("text", "").strip())
-    text = " ".join(t for t in zeilen if t)
-    eintraege = await asyncio.to_thread(vermeldungen_modul.lies, text, _date.fromisoformat(req.datum))
-    if eintraege is None:
+    wav = pathlib.Path(_wav_im_aufnahmeordner(req.wav_path))
+    # Nur nach dem Stopp — wie neu-erkennen. Die API fragt erst nach dem Stopp, aber ein
+    # direkter Aufruf an der wachsenden Datei schickte sonst mitten im Gottesdienst Entwürfe.
+    status = continuous_recorder.status()
+    if status.get("state") in ("recording", "paused") and \
+            pathlib.Path(status.get("wav_path") or "").resolve() == wav:
+        raise HTTPException(status_code=409, detail="Aufnahme läuft noch")
+    gefunden = await asyncio.to_thread(
+        vermeldungen_modul.finde, str(wav), req.bereiche, _date.fromisoformat(req.datum))
+    if gefunden is None:
         raise HTTPException(status_code=503, detail="Sprachmodell nicht erreichbar")
-    # Welche Termine stehen an diesen Tagen schon im Kalender? Damit geändert statt verdoppelt wird.
-    kalender = online_modul.eingerichtet()
-    if kalender:
-        def nachschlagen() -> list:
-            with _app_client() as client:
-                return vermeldungen_modul.kandidaten_anhaengen(eintraege, client)
-        try:
-            eintraege = await asyncio.to_thread(nachschlagen)
-        except (httpx.HTTPError, RuntimeError) as e:
-            log.warning("Vermeldungen: Kalender nicht lesbar (%s)", e)
-            kalender = False
-    return {"eintraege": eintraege, "kalender": kalender, "transkript_woerter": len(text.split())}
+    eintraege = gefunden["eintraege"]
+    antwort = {**gefunden, "status": "keine" if not eintraege else "gefunden", "app": None,
+               "pruefen_url": None}
+    if not eintraege or not req.senden or req.quelle is None:
+        return antwort
+    if not online_modul.app_eingerichtet():
+        return {**antwort, "status": "nicht_eingerichtet"}
+
+    def los() -> dict:
+        with _app_client() as client:
+            return vermeldungen_modul.einreichen(client, req.quelle, eintraege, wav)
+    try:
+        app_antwort = await asyncio.to_thread(los)
+    except (httpx.HTTPError, RuntimeError, ValueError) as e:
+        log.warning("Vermeldungen: Einreichen fehlgeschlagen (%s)", type(e).__name__)
+        raise HTTPException(status_code=502, detail=f"Gemeinde-App: {e}"[:200])
+    pfad = app_antwort.get("pruefen_pfad") or "/verwaltung/vermeldungen"
+    return {**antwort, "status": "gesendet", "app": app_antwort,
+            "pruefen_url": config.online_api_url.rstrip("/") + pfad}
 
 
 @app.get("/api/online/kalender")
@@ -1003,11 +1043,6 @@ async def kalender_heute(datum: str):
         raise HTTPException(status_code=502, detail=f"Gemeinde-App: {e}"[:200])
 
 
-class VermeldungenHochladen(BaseModel):
-    eintraege: list
-    datum: str
-
-
 @contextlib.contextmanager
 def _app_client():
     """Angemeldeter Client für die Gemeinde-App. Erst öffnen, dann anmelden — ein httpx-Client
@@ -1015,39 +1050,6 @@ def _app_client():
     with httpx.Client(base_url=config.online_api_url.rstrip("/"), timeout=60.0) as client:
         online_modul._anmelden(client)
         yield client
-
-
-@app.post("/api/online/vermeldungen")
-async def vermeldungen_hochladen(req: VermeldungenHochladen):
-    from datetime import date as _date
-    if not online_modul.eingerichtet():
-        raise HTTPException(status_code=409, detail="Gemeinde-App nicht eingerichtet")
-
-    def los() -> list:
-        with _app_client() as client:
-            return vermeldungen_modul.hochladen(req.eintraege, _date.fromisoformat(req.datum), client)
-    try:
-        return {"ergebnis": await asyncio.to_thread(los)}
-    except (httpx.HTTPError, RuntimeError) as e:
-        raise HTTPException(status_code=502, detail=f"Gemeinde-App: {e}"[:200])
-
-
-class VermeldungenZurueck(BaseModel):
-    ergebnis: list
-
-
-@app.post("/api/online/vermeldungen/zuruecknehmen")
-async def vermeldungen_zuruecknehmen(req: VermeldungenZurueck):
-    if not online_modul.eingerichtet():
-        raise HTTPException(status_code=409, detail="Gemeinde-App nicht eingerichtet")
-
-    def los() -> list:
-        with _app_client() as client:
-            return vermeldungen_modul.zuruecknehmen(req.ergebnis, client)
-    try:
-        return {"ergebnis": await asyncio.to_thread(los)}
-    except (httpx.HTTPError, RuntimeError) as e:
-        raise HTTPException(status_code=502, detail=f"Gemeinde-App: {e}"[:200])
 
 
 # ─── Der Dienst über sich selbst: Status, .env, Neustart ───────────────────

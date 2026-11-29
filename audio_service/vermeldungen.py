@@ -1,30 +1,44 @@
-"""Vermeldungen: Termine und Hinweise aus dem Gottesdienst in die Gemeinde-App.
+"""Vermeldungen: Termine, Hinweise und Gebetsanliegen aus dem Gottesdienst.
 
 In den Vermeldungen steht, was die Gemeinde vorhat — „nächsten Samstag um 17 Uhr
-Straßenevangelisation in Freiburg“ —, dazu Hinweise und Gebetsanliegen. Nach dem
-Gottesdienst liest Akouo sie aus dem Transkript, und der Tontechniker wird gefragt:
-„Stimmen die Vermeldungen so zum Hochladen?“ Nichts geht ungefragt hinaus — ein
-verhörtes Datum im Kalender ist schlimmer als ein fehlender Termin.
+Straßenevangelisation in Freiburg“ —, dazu Hinweise und Gebetsanliegen. Nach jeder
+Aufnahme sucht Akouo sie von selbst (`finde`) und reicht sie der Gemeinde-App als
+**Entwürfe** ein (`einreichen`). Bestätigt wird dort, von Admins — nicht mehr hier am
+Tablet. Nichts geht ungeprüft an die Gemeinde: ein verhörtes Datum im Kalender ist
+schlimmer als ein fehlender Termin.
 
-Das Sprachmodell zieht die Einträge heraus; drei Dinge prüft Akouo selbst:
+Gesucht wird hinter der letzten Predigt (siehe api/vermeldungs_suche.py), in Stücken von
+einer Minute: Erst fragt ein kurzer Check das Sprachmodell „ist das eine Vermeldung?“,
+dann wird, was dazu gehört, aus der Aufnahme neu verschriftet — das Live-Transkript
+zerreißt Sätze an den Häppchengrenzen, am 6. November ging so „morgen“ verloren — und
+`lies` zieht die Einträge heraus. Drei Dinge prüft Akouo dabei selbst:
 
 - **Beleg:** Zu jedem Eintrag muss das Modell den Satz wörtlich zitieren. Steht der nicht
   im Transkript, war der Eintrag erfunden und fällt weg.
 - **Datum:** „nächsten Samstag“, „am 23.“, „morgen“ rechnet Akouo gegen den Tag des
   Gottesdienstes aus, nicht das Modell. Was sich nicht auflösen lässt, bleibt ohne Datum
-  und muss von Hand ergänzt werden.
-- **Gebetsanliegen** nennen Kranke beim Namen. Sie sind vorab abgewählt.
+  und wird in der App zum Prüfen markiert.
+- **Hörprobe:** Zu jedem Eintrag geht ein kurzer Ausschnitt (±10 s um das Zitat) mit, damit
+  in der App jemand nachhören kann, was wirklich gesagt wurde.
+
+Den Abgleich mit dem Kalender („ändert den Gottesdienst morgens“) macht seit November 2026
+die App beim Prüfen; hier bleibt nur das Nachschlagen für den Vorschlag beim Start.
+Schnittstelle: docs/vermeldungen-schnittstelle.md.
 """
 from __future__ import annotations
 
 import json
 import logging
 import os
+import pathlib
 import re
+import subprocess
 from datetime import date, timedelta
-from typing import Optional
+from typing import Callable, Optional
 
 import httpx
+
+from config import config
 
 log = logging.getLogger(__name__)
 
@@ -47,8 +61,10 @@ Arten:
 - thema: eine Angabe zu einem KOMMENDEN regulären Gottesdienst — Thema, Bibeltext oder
   Anlass, z. B. "nächste Woche ist das Thema Psalm 22", "nächsten Sonntag Kindersegnung".
   Dann steht in "titel" das Thema selbst (z. B. "Psalm 22"), in "wann" der Zeitpunkt.
-- hinweis: Organisatorisches ohne eigenen Termin (Spenden, Aufräumen, Dank, Hinweise).
-- gebetsanliegen: Bitte um Gebet für Personen oder Anliegen.
+- hinweis: Organisatorisches ohne eigenen Termin (Spenden, Aufräumen, Hinweise), auch Grüße
+  und Dank an die Gemeinde.
+- gebetsanliegen: ausdrückliche Bitte um Gebet für Personen oder Anliegen. Dank und Grüße
+  sind KEIN Gebetsanliegen.
 
 Gib JSON zurück: {{"eintraege": [{{
   "art": "termin|hinweis|gebetsanliegen",
@@ -153,7 +169,7 @@ def _uhrzeit(wert: str) -> str:
 # ─── Lesen ─────────────────────────────────────────────────────────────────
 
 def aufbereiten(roh: list, transkript: str, bezug: date) -> list[dict]:
-    """Modellantwort → Einträge für die Rückfrage. Unbelegtes fällt weg."""
+    """Modellantwort → Einträge. Unbelegtes fällt weg."""
     eintraege = []
     for e in roh if isinstance(roh, list) else []:
         if not isinstance(e, dict):
@@ -165,7 +181,12 @@ def aufbereiten(roh: list, transkript: str, bezug: date) -> list[dict]:
         if not belegt(str(e.get("beleg", "")), transkript):
             log.info("Vermeldungen: unbelegter Eintrag verworfen: %r", titel)
             continue
-        d = datum_aus(str(e.get("wann", "")), bezug) if art in ("termin", "thema") else None
+        d = None
+        if art in ("termin", "thema"):
+            # Steht die Zeitangabe nur im Zitat („wir sind morgen … ab 17 Uhr“), dann von dort
+            d = datum_aus(str(e.get("wann", "")), bezug) or datum_aus(str(e.get("beleg", "")), bezug)
+        elif art == "hinweis":     # „bis zum 30. November abgeben“ — danach läuft er ab
+            d = datum_aus(str(e.get("wann", "")), bezug)
         uhr = _uhrzeit(str(e.get("uhrzeit", "")))
         eintraege.append({
             "art": art, "titel": titel[:120], "wann": str(e.get("wann", ""))[:80],
@@ -174,11 +195,7 @@ def aufbereiten(roh: list, transkript: str, bezug: date) -> list[dict]:
             "ort": str(e.get("ort", "")).strip()[:120], "text": str(e.get("text", "")).strip()[:600],
             "tageszeit": _tageszeit(uhr, str(e.get("tageszeit", "")) + " " + str(e.get("wann", ""))),
             "beleg": str(e.get("beleg", "")).strip()[:300],
-            # Gebetsanliegen nennen Kranke beim Namen — nur auf ausdrücklichen Wunsch
-            "ausgewaehlt": art != "gebetsanliegen" and (art not in ("termin", "thema") or bool(d)),
             "pruefen": (art == "termin" and not (d and uhr)) or (art == "thema" and not d),
-            # Wird beim Lesen aus dem Kalender gefüllt (kandidaten_anhaengen):
-            "kandidaten": [], "ziel_id": "",
         })
     return eintraege
 
@@ -206,10 +223,8 @@ def _tageszeit(uhrzeit: str, text: str) -> str:
     return "morgens" if "morgen" in t or "vormittag" in t else ("abends" if "abend" in t or "nachmittag" in t else "")
 
 
-# ─── Bestehende Termine finden ─────────────────────────────────────────────
-# Die Gemeinde-App führt jeden Termin als eigene Zeile pro Datum (keine Serien) — ein PATCH
-# trifft genau diesen einen Tag. Gesucht wird wie in ihrer find_placeholder: gleicher Tag,
-# Gemeindetermin (ohne Gruppe), kein Dienstplan-Eintrag, morgens oder abends.
+# ─── Termine eines Tages (für den Vorschlag beim Start) ────────────────────
+# Gemeindetermine (ohne Gruppe), keine Dienstplan-Einträge, morgens oder abends.
 
 ZIEL_ARTEN = "gottesdienst,bibelstunde,gebetsstunde,jugendstunde,andere"
 
@@ -232,125 +247,255 @@ def kandidaten(client: httpx.Client, datum: str) -> list[dict]:
             for ev in liste if not ev.get("group") and ev.get("event_type") != "dienst"]
 
 
-def zuordnen(e: dict, kand: list[dict]) -> str:
-    """ID des einen passenden Termins — oder "" (neu bzw. selbst wählen)."""
-    passend = kand
-    if e.get("tageszeit"):
-        passend = [k for k in passend if k["tageszeit"] in (e["tageszeit"], "")]
-    if e["art"] == "termin":
-        passend = [k for k in passend if _aehnlich(k["title"], e["titel"])]
-    return passend[0]["id"] if len(passend) == 1 else ""
+# ─── Suchen: wo im Gottesdienst stehen die Vermeldungen? ───────────────────
+
+FENSTER_S = 60.0           # so lang ist ein Stück für den Check
+POLSTER_S = 30.0           # um ein gefundenes Stück — der Satz davor gehört oft dazu
+NEU_HOEREN_MAX_S = 600.0   # länger am Stück schickt man whisper nichts
+LIES_ZEICHEN = 2500        # rund zwei Minuten Rede je Aufruf von lies() (das selbst bei 8000 abschneidet)
+UEBERLAPPUNG_SEGMENTE = 3
+HOERPROBE_RAND_S = 10.0
+HOERPROBE_MAX_S = 60.0
+CHECK_ZEITLIMIT_S = 60.0
+
+_CHECK = """Unten steht ein Stück aus dem automatischen Transkript eines Gottesdienstes (mit
+Hörfehlern). Gehört es zu den VERMELDUNGEN? Das sind Mitteilungen an die Gemeinde: Termine und
+Einladungen, organisatorische Hinweise, Grüße und Dank, Gebetsanliegen.
+NICHT gemeint: Predigt, Bibellesung, Gebet (ein Gebet redet Gott an), Liedtext, Gedicht, die
+Ansage des nächsten Liedes oder Programmpunkts.
+Antworte als JSON: {{"vermeldung": true}} oder {{"vermeldung": false}}
+
+Transkript:
+\"\"\"{text}\"\"\""""
 
 
-def kandidaten_anhaengen(eintraege: list[dict], client: httpx.Client) -> list[dict]:
-    for e in eintraege:
-        if e["art"] in ("termin", "thema") and e.get("datum"):
-            e["kandidaten"] = kandidaten(client, e["datum"])
-            e["ziel_id"] = zuordnen(e, e["kandidaten"])
-            # Ein Thema ohne Termin wird nicht angelegt — es braucht einen Gottesdienst
-            if e["art"] == "thema" and not e["ziel_id"]:
-                e["pruefen"] = True
-                e["ausgewaehlt"] = False
-    return eintraege
-
-
-def beschreibung_mischen(alt: str, e: dict) -> str:
-    """Thema-Zeile setzen oder ersetzen; sonst eine Zeile ergänzen. Was dort steht, bleibt."""
-    zeilen = [z for z in (alt or "").splitlines()]
-    if e["art"] == "thema":
-        neu = f"Thema: {e['titel']}"
-        zeilen = [z for z in zeilen if not z.strip().lower().startswith("thema:")]
-        return "\n".join([neu] + zeilen).strip()
-    zusatz = f"{e['titel']}: {e.get('text', '')}".strip(": ").strip()
-    if zusatz and zusatz not in alt:
-        zeilen.append(zusatz)
-    return "\n".join(zeilen).strip()
-
-
-# ─── Hochladen ─────────────────────────────────────────────────────────────
-
-def _ereignisart(titel: str) -> str:
-    t = titel.lower()
-    if "gebet" in t:
-        return "gebetsstunde"
-    if "bibel" in t:
-        return "bibelstunde"
-    if "jugend" in t:
-        return "jugendstunde"
-    return "gottesdienst"
-
-
-def _aehnlich(a: str, b: str) -> bool:
-    wa, wb = set(_woerter(a)), set(_woerter(b))
-    return bool(wa and wb) and len(wa & wb) / min(len(wa), len(wb)) >= 0.5
-
-
-def hochladen(eintraege: list[dict], bezug: date, client: httpx.Client) -> list[dict]:
-    """Ausgewählte Einträge in Kalender bzw. Schwarzes Brett. Gibt je Eintrag zurück, was
-    geschah — samt der ID in der App, damit es sich zurücknehmen lässt."""
-    herkunft = f"Aus den Vermeldungen vom {bezug.strftime('%d.%m.%Y')}."
-    ergebnis = []
-    for e in eintraege:
-        if not e.get("ausgewaehlt"):
-            continue
-        try:
-            if e["art"] in ("termin", "thema") and e.get("ziel_id"):
-                # Bestehenden Termin ändern — nie einen zweiten daneben anlegen
-                alt = client.get(f"/api/calendar/{e['ziel_id']}/")
-                alt.raise_for_status()
-                vorher = alt.json().get("description", "") or ""
-                r = client.patch(f"/api/calendar/{e['ziel_id']}/",
-                                 json={"description": beschreibung_mischen(vorher, e)})
-                r.raise_for_status()
-                ergebnis.append({**e, "status": "geaendert", "ziel": "kalender", "id": e["ziel_id"],
-                                 "vorher": vorher, "kandidaten": []})
-            elif e["art"] == "thema":
-                ergebnis.append({**e, "status": "fehler", "fehler": "kein Gottesdienst gefunden"})
-            elif e["art"] == "termin":
-                if not e.get("datum"):
-                    ergebnis.append({**e, "status": "fehler", "fehler": "ohne Datum"})
+def zeilen_lesen(transkript: pathlib.Path) -> list[dict]:
+    """Das Live-Transkript einer Aufnahme: [{start, end, text}, …] in Sekunden."""
+    zeilen = []
+    try:
+        with open(transkript, encoding="utf-8") as f:
+            for roh in f:
+                try:
+                    z = json.loads(roh)
+                    start = float(z.get("start", 0))
+                    zeilen.append({"start": start, "end": float(z.get("end", start)),
+                                   "text": (z.get("text") or "").strip()})
+                except (ValueError, TypeError, AttributeError):
                     continue
-                if any(_aehnlich(k["title"], e["titel"]) for k in kandidaten(client, e["datum"])):
-                    ergebnis.append({**e, "status": "schon_da", "kandidaten": []})
-                    continue
-                r = client.post("/api/calendar/", json={
-                    "date": e["datum"], "title": e["titel"],
-                    "start_time": e.get("uhrzeit") or None, "end_time": e.get("ende") or None,
-                    "event_type": _ereignisart(e["titel"]), "location": e.get("ort", ""),
-                    "description": f"{e.get('text', '')}\n\n{herkunft}".strip()})
-                r.raise_for_status()
-                ergebnis.append({**e, "status": "eingetragen", "ziel": "kalender", "id": r.json().get("id"),
-                                 "kandidaten": []})
-            else:
-                ablauf = (date.fromisoformat(e["datum"]) + timedelta(days=1)) if e.get("datum") \
-                    else bezug + timedelta(days=14)
-                r = client.post("/api/bulletin/", json={
-                    "title": e["titel"], "body": f"{e.get('text', '')}\n\n{herkunft}".strip(),
-                    "category": "gebetsanliegen" if e["art"] == "gebetsanliegen" else "ankuendigung",
-                    "expires_at": f"{ablauf.isoformat()}T00:00:00"})
-                r.raise_for_status()
-                ergebnis.append({**e, "status": "eingetragen", "ziel": "brett", "id": r.json().get("id")})
-        except (httpx.HTTPError, ValueError) as fehler:
-            ergebnis.append({**e, "status": "fehler", "fehler": str(fehler)[:160]})
-    return ergebnis
+    except OSError:
+        return []
+    return zeilen
 
 
-def zuruecknehmen(ergebnis: list[dict], client: httpx.Client) -> list[dict]:
-    """Was eingetragen wurde, wieder löschen."""
-    for e in ergebnis:
-        if e.get("status") == "geaendert" and e.get("id"):
-            try:     # alte Beschreibung zurück — der Termin selbst bleibt
-                r = client.patch(f"/api/calendar/{e['id']}/", json={"description": e.get("vorher", "")})
-                e["status"] = "zurueckgenommen" if r.status_code == 200 else "fehler"
-            except httpx.HTTPError as fehler:
-                e["status"], e["fehler"] = "fehler", str(fehler)[:160]
+def _rauschen(text: str, vorher: str) -> bool:
+    """„Amen.“, „Gott, Gott, Gott.“ und die fünfte Wiederholung einer Liedzeile — whisper
+    füllt Musik damit. Für den Check sind das nur Störgeräusche."""
+    w = _woerter(text)
+    return len(set(w)) <= 2 or text == vorher
+
+
+def fenster(zeilen: list[dict], laenge: float = FENSTER_S) -> list[list[dict]]:
+    """Zeilen in Stücke von etwa `laenge` Sekunden, ohne Rauschen."""
+    stuecke: list[list[dict]] = []
+    vorher = ""
+    for z in zeilen:
+        if _rauschen(z["text"], vorher):
+            vorher = z["text"]
             continue
-        if e.get("status") != "eingetragen" or not e.get("id"):
+        vorher = z["text"]
+        if not stuecke or z["start"] >= stuecke[-1][0]["start"] + laenge:
+            stuecke.append([])
+        stuecke[-1].append(z)
+    return stuecke
+
+
+def ist_vermeldung(text: str) -> Optional[bool]:
+    """Der kurze Check. None, wenn das Modell nicht antwortet."""
+    try:
+        r = httpx.post(f"{OLLAMA_URL}/api/generate", timeout=CHECK_ZEITLIMIT_S, json={
+            "model": MODELL, "prompt": _CHECK.format(text=text[:3000]), "stream": False,
+            "format": "json", "options": {"temperature": 0, "num_predict": 20}})
+        r.raise_for_status()
+        antwort = json.loads(r.json().get("response", "{}"))
+    except (httpx.HTTPError, ValueError, AttributeError) as e:
+        log.warning("Vermeldungen: Check nicht möglich (%s)", e)
+        return None
+    wert = antwort.get("vermeldung") if isinstance(antwort, dict) else None
+    return wert is True or str(wert).strip().lower() in ("true", "ja", "yes")
+
+
+def zusammenlegen(bereiche: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    ergebnis: list[list[float]] = []
+    for von, bis in sorted(bereiche):
+        if ergebnis and von <= ergebnis[-1][1]:
+            ergebnis[-1][1] = max(ergebnis[-1][1], bis)
+        else:
+            ergebnis.append([von, bis])
+    return [(von, bis) for von, bis in ergebnis]
+
+
+def neu_hoeren(wav: pathlib.Path, von: float, bis: float) -> Optional[list[dict]]:
+    """Ein Stück der Aufnahme am Stück neu verschriften. Das Live-Transkript hört in
+    Häppchen von zehn Sekunden und zerreißt Sätze an den Grenzen — am 6. November wurde
+    aus „wir sind morgen mit einigen Geschwistern ab 17 Uhr …“ ein „Gott, Gott, Gott.“
+    Gibt Segmente mit Zeiten ab Aufnahmebeginn zurück, oder None."""
+    von = max(0.0, von)
+    try:
+        roh = subprocess.run(
+            ["nice", "-n", "10", "ffmpeg", "-nostdin", "-loglevel", "error", "-ss", f"{von:.3f}",
+             "-t", f"{bis - von:.3f}", "-i", str(wav), "-ac", "1", "-ar", "16000", "-f", "wav", "pipe:1"],
+            capture_output=True, check=True, timeout=120).stdout
+        r = httpx.post(config.whisper_url, timeout=300.0,
+                       files={"file": ("stueck.wav", roh, "audio/wav")},
+                       data={"language": config.transcribe_language, "response_format": "verbose_json",
+                             "temperature": "0"})
+        r.raise_for_status()
+        segmente = r.json().get("segments") or []
+    except (OSError, subprocess.SubprocessError, httpx.HTTPError, ValueError) as e:
+        log.warning("Vermeldungen: Neu verschriften %.0f–%.0f s nicht möglich (%s)", von, bis, e)
+        return None
+    return [{"start": von + float(s.get("start", 0)), "end": von + float(s.get("end", 0)),
+             "text": s.get("text", "")} for s in segmente if (s.get("text") or "").strip()]
+
+
+def _text(segmente: list[dict]) -> str:
+    """Segmente wörtlich aneinander: whisper trennt mitten im Wort („sch“ + „reibt“) und
+    gibt jedem Segment sein eigenes Leerzeichen am Anfang mit."""
+    return " ".join("".join(s["text"] for s in segmente).split())
+
+
+def beleg_zeit(beleg: str, segmente: list[dict], max_segmente: int = 8) -> Optional[tuple[float, float]]:
+    """Wo in der Aufnahme steht das Zitat? Die kürzeste Folge von Segmenten, die es belegt."""
+    for k in range(1, max_segmente + 1):
+        for i in range(0, len(segmente) - k + 1):
+            if belegt(beleg, _text(segmente[i:i + k])):
+                return segmente[i]["start"], segmente[i + k - 1]["end"]
+    return None
+
+
+def _teile(segmente: list[dict], zeichen: Optional[int] = None,
+           ueberlappung: Optional[int] = None) -> list[list[dict]]:
+    """Ein langer Block in Teile für lies(). Ein 14B-Modell übersieht in sieben Minuten
+    Vermeldungen etwas, das es in zwei Minuten findet (Session 36: Psalm 22). Die Teile
+    überlappen um ein paar Segmente, damit kein Satz an der Grenze verloren geht —
+    doppelt Gefundenes fällt über das Zitat wieder heraus."""
+    zeichen = zeichen or LIES_ZEICHEN
+    ueberlappung = UEBERLAPPUNG_SEGMENTE if ueberlappung is None else ueberlappung
+    teile: list[list[dict]] = []
+    i = 0
+    while i < len(segmente):
+        teil, laenge = [], 0
+        j = i
+        while j < len(segmente) and (not teil or laenge + len(segmente[j]["text"]) <= zeichen):
+            teil.append(segmente[j])
+            laenge += len(segmente[j]["text"])
+            j += 1
+        teile.append(teil)
+        if j >= len(segmente):
+            break
+        i = max(i + 1, j - ueberlappung)
+    return teile
+
+
+def finde(wav_path: str, bereiche: list[dict], bezug: date, *,
+          pruefen: Callable[[str], Optional[bool]] = ist_vermeldung,
+          hoeren: Callable[..., Optional[list[dict]]] = neu_hoeren,
+          lesen: Callable[[str, date], Optional[list[dict]]] = lies) -> Optional[dict]:
+    """Sucht die Vermeldungen in den angegebenen Bereichen der Aufnahme.
+
+    `bereiche`: [{"von", "bis", "grund"}] — Grund "marker" heißt, der Tontechniker hat den
+    Bereich als Vermeldungen markiert: dann ohne Check. Sonst wird jedes Stück erst gefragt.
+    Gibt {"eintraege", "stuecke", "bloecke"} zurück — oder None, wenn das Sprachmodell
+    nicht antwortet. Steht in den Bereichen nichts, sind die Einträge leer: dann wurde
+    vor den Vermeldungen gestoppt, und das ist kein Fehler.
+    """
+    wav = pathlib.Path(wav_path)
+    alle = zeilen_lesen(wav.parent / "transcript.jsonl")
+    stuecke, treffer = [], []
+    for b in bereiche:
+        von, bis = float(b["von"]), float(b["bis"])
+        if b.get("grund") == "marker":
+            treffer.append((max(0.0, von), bis))
             continue
-        pfad = "/api/calendar/" if e.get("ziel") == "kalender" else "/api/bulletin/"
-        try:
-            r = client.delete(f"{pfad}{e['id']}/")
-            e["status"] = "zurueckgenommen" if r.status_code in (200, 204, 404) else "fehler"
-        except httpx.HTTPError as fehler:
-            e["status"], e["fehler"] = "fehler", str(fehler)[:160]
-    return ergebnis
+        for f in fenster([z for z in alle if von <= z["start"] < bis]):
+            urteil = pruefen(" ".join(z["text"] for z in f))
+            if urteil is None:
+                return None
+            stuecke.append({"von": f[0]["start"], "bis": f[-1]["end"], "vermeldung": urteil,
+                            "text": " ".join(z["text"] for z in f)[:200]})
+            if urteil:
+                treffer.append((max(0.0, f[0]["start"] - POLSTER_S), f[-1]["end"] + POLSTER_S))
+
+    bloecke = zusammenlegen(treffer)
+    eintraege, gesehen = [], set()
+    for von, bis in bloecke:
+        teil_von = von
+        while teil_von < bis:
+            teil_bis = min(bis, teil_von + NEU_HOEREN_MAX_S)
+            segmente = hoeren(wav, teil_von, teil_bis)
+            if not segmente:          # whisper weg: dann eben das Live-Transkript
+                segmente = [z for z in alle if teil_von <= z["start"] < teil_bis]
+            for teil in _teile(segmente):
+                gefunden = lesen(_text(teil), bezug)
+                if gefunden is None:
+                    return None
+                for e in gefunden:
+                    schluessel = " ".join(_woerter(e["beleg"]))
+                    if schluessel in gesehen:
+                        continue
+                    gesehen.add(schluessel)
+                    zeit = beleg_zeit(e["beleg"], teil)
+                    e["beleg_von_s"], e["beleg_bis_s"] = (round(zeit[0], 2), round(zeit[1], 2)) if zeit \
+                        else (None, None)
+                    eintraege.append(e)
+            teil_von = teil_bis
+    return {"eintraege": eintraege, "stuecke": stuecke,
+            "bloecke": [[round(a, 1), round(b, 1)] for a, b in bloecke]}
+
+
+# ─── Einreichen: als Entwurf in die Gemeinde-App ───────────────────────────
+# Schnittstelle: docs/vermeldungen-schnittstelle.md. Die App erkennt Wiederholungen selbst
+# (gleiche Session + gleiches Zitat), ein zweiter Lauf ist also gefahrlos.
+
+FELDER = ("art", "titel", "text", "wann", "datum", "uhrzeit", "ende", "ort", "tageszeit", "beleg",
+          "beleg_von_s", "beleg_bis_s", "pruefen")
+
+
+def hoerprobe(wav: pathlib.Path, von: float, bis: float) -> Optional[bytes]:
+    """±10 s um das Zitat als kleine MP3 (Mono, 64 kbit/s — es ist Sprache)."""
+    von = max(0.0, von - HOERPROBE_RAND_S)
+    dauer = min(max(1.0, bis + HOERPROBE_RAND_S - von), HOERPROBE_MAX_S)
+    try:
+        return subprocess.run(
+            ["nice", "-n", "10", "ffmpeg", "-nostdin", "-loglevel", "error", "-ss", f"{von:.3f}",
+             "-t", f"{dauer:.3f}", "-i", str(wav), "-ac", "1", "-codec:a", "libmp3lame",
+             "-b:a", "64k", "-f", "mp3", "pipe:1"],
+            capture_output=True, check=True, timeout=60).stdout or None
+    except (OSError, subprocess.SubprocessError) as e:
+        log.warning("Vermeldungen: Hörprobe %.0f s nicht geschnitten (%s)", von, e)
+        return None
+
+
+def nutzlast(quelle: dict, eintraege: list[dict]) -> dict:
+    return {"quelle": quelle,
+            "eintraege": [{k: e.get(k, "") if k not in ("beleg_von_s", "beleg_bis_s", "pruefen")
+                           else e.get(k) for k in FELDER} for e in eintraege]}
+
+
+def einreichen(client: httpx.Client, quelle: dict, eintraege: list[dict],
+               wav: pathlib.Path) -> dict:
+    """Reicht die Einträge samt Hörproben ein. Gibt die Antwort der App zurück."""
+    daten = nutzlast(quelle, eintraege)
+    dateien = {}
+    for i, e in enumerate(eintraege):
+        if e.get("beleg_von_s") is not None:
+            probe = hoerprobe(wav, e["beleg_von_s"], e.get("beleg_bis_s") or e["beleg_von_s"])
+            if probe:
+                dateien[f"audio_{i}"] = (f"{i}.mp3", probe, "audio/mpeg")
+    if dateien:
+        r = client.post("/api/vermeldungen/einreichen/",
+                        data={"daten": json.dumps(daten, ensure_ascii=False)}, files=dateien)
+    else:       # ohne Datei schickt httpx kein multipart — dann eben JSON
+        r = client.post("/api/vermeldungen/einreichen/", json=daten)
+    r.raise_for_status()
+    return r.json()

@@ -48,7 +48,7 @@ async def _hand_marker_fuer(db, session_id: int, b: dict, jetzt_s: float):
     b_start = b["start_s"]
     b_ende = b["ende_s"] if b.get("ende_s") is not None else jetzt_s
     for m in q.scalars():
-        if m.id in auto_ids or m.id in vergeben:
+        if m.id in auto_ids or m.id in vergeben or m.quelle == "luecke_auto":
             continue
         start = m.placed_at_ts + (m.start_nudge or 0.0)
         # Ohne Ende zählt der Marker mit einem kurzen Vorlauf, mit Ende über seine Spanne
@@ -103,6 +103,7 @@ async def _abgleichen(zustand: dict):
                     marker_type=b["typ"] if b["typ"] != "?" else "Unbenannt",
                     placed_at_ts=b["start_s"],
                     placed_at_wall=session.started_at + timedelta(seconds=b["start_s"]),
+                    quelle="automatik",
                 )
                 db.add(marker)
                 await db.commit()

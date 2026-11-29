@@ -128,6 +128,10 @@ class Marker(Base):
     nudge_manual: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     ended_at_ts: Mapped[Optional[float]] = mapped_column(sa_Float, nullable=True)  # track end (None = still open)
     audio_service_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Wer den Marker gesetzt hat: "hand", "automatik" oder "luecke_auto" (nach dem Stopp
+    # ergänzt, wo von Hand nichts markiert war). luecke_auto wird nie exportiert, bis ein
+    # Mensch den Typ bestätigt — dann wird daraus "hand". Siehe api/ergaenzen.py.
+    quelle: Mapped[str] = mapped_column(String, nullable=False, default="hand", server_default="hand")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )
@@ -181,17 +185,19 @@ class OnlineAblage(Base):
 
 
 class VermeldungStand(Base):
-    """Die Vermeldungen eines Gottesdienstes: gelesen, bestätigt und hochgeladen oder verworfen.
+    """Die Vermeldungen eines Gottesdienstes: nach dem Stopp gesucht, als Entwürfe an die App.
 
-    `eintraege` ist die Liste, wie der Tontechniker sie zuletzt gesehen hat (JSON), `ergebnis`
-    was in der Gemeinde-App angekommen ist — samt IDs, damit es sich zurücknehmen lässt.
+    `eintraege` ist, was die Suche gefunden hat (JSON), `ergebnis` was die App dazu sagte
+    (neu / schon bekannt), dazu der Link zum Prüfen oder der Fehler. Bestätigt wird in der
+    App (api/vermeldungs_suche.py). Zeilen von vor November 2026 tragen noch die alten
+    Status gelesen | hochgeladen | verworfen | zurueckgenommen.
     Eigene Tabelle wie AutoMarker: die API legt fehlende Tabellen beim Start selbst an.
     """
     __tablename__ = "vermeldung_stand"
 
     session_id: Mapped[int] = mapped_column(
         Integer, ForeignKey("recording_sessions.id"), primary_key=True)
-    status: Mapped[str] = mapped_column(String, nullable=False)   # gelesen | hochgeladen | verworfen | zurueckgenommen
+    status: Mapped[str] = mapped_column(String, nullable=False)   # suche | keine | gefunden | gesendet | nicht_eingerichtet | fehler
     eintraege: Mapped[str] = mapped_column(String, nullable=False, default="[]")
     ergebnis: Mapped[Optional[str]] = mapped_column(String, nullable=True)
     am: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
@@ -342,6 +348,8 @@ class MarkerType(Base):
     dauer_min: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     dauer_max: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     geschuetzt: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    # Große Kachel beim Track-Start. Immer dieselben an derselben Stelle, der Rest klein darunter.
+    haeufig: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="0")
     created_at: Mapped[datetime] = mapped_column(
         DateTime, server_default=func.now(), nullable=False
     )

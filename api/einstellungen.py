@@ -140,6 +140,11 @@ FELDER: tuple[Feld, ...] = (
          hilfe="Der Marker landet so viele Sekunden vor dem Druck auf „Track starten“. "
                "Man wartet, bis der Beitrag wirklich anfängt, und drückt dann.",
          wirkt="sofort"),
+    Feld("luecken_fuellen", "Erkennung", "Lücken nach dem Stopp ergänzen", "bool", True,
+         hilfe="Nur bei Aufnahmen ohne Automatik: Was niemand markiert hat (Gebet, "
+               "Gemeindegesang, Ansagen), trägt die Automatik nach dem Stopp blass nach. "
+               "Diese Tracks werden nie exportiert, bis jemand den Typ bestätigt.",
+         wirkt="sofort"),
     Feld("min_stille_s", "Erkennung", "Mindest-Stille zwischen Beiträgen", "float", 8.0,
          einheit=" s", von=2.0, bis=30.0,
          hilfe="Gemessen, nicht geschätzt: bei 5 s zerschneiden Sprechpausen die Predigt, "

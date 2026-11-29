@@ -123,3 +123,61 @@ async def test_stream_channel_source(mock_audio_device_4ch, monkeypatch):
 
     assert str_bytes == expected_str_bytes, "StreamAdapter should receive ch3+4 bytes"
     assert str_bytes != expected_rec_bytes, "Stream bytes must differ from recording bytes"
+
+
+@pytest.mark.asyncio
+async def test_status_zaehlt_was_ffmpeg_bekommt(mock_audio_device_4ch):
+    """Die Kopfzeile färbt nur grün, wenn wirklich Audio an den Encoder geht."""
+    import sys
+    sys.path.insert(0, "audio_service")
+    from recorder import _str_q
+    from streamer import StreamAdapter
+
+    mock_proc = _make_mock_process()
+    with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=mock_proc)):
+        adapter = StreamAdapter()
+        await adapter.start("icecast://quelle:geheim@icecast.example:8000/ecke")
+        try:
+            vorher = adapter.status()
+            assert vorher["status"] == "streaming"
+            assert vorher["bytes_sent"] == 0 and vorher["seconds_since_data"] is None
+
+            _str_q.put_nowait(b"\x00" * 4096)
+            for _ in range(50):
+                await asyncio.sleep(0.01)
+                if adapter.bytes_sent:
+                    break
+            nachher = adapter.status()
+            assert nachher["bytes_sent"] == 4096
+            assert nachher["seconds_since_data"] < 1.0
+        finally:
+            await adapter.stop()
+
+
+@pytest.mark.asyncio
+async def test_absturz_bleibt_sichtbar_bis_neustart_oder_stopp(mock_audio_device_4ch):
+    """Vorher kippte ein toter Encoder nach einer Abfrage still auf „idle" —
+    die Oberfläche zeigte „Bereit", während niemand mehr etwas hörte."""
+    import sys
+    sys.path.insert(0, "audio_service")
+    from streamer import StreamAdapter
+
+    mock_proc = _make_mock_process()
+    with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=mock_proc)):
+        adapter = StreamAdapter()
+        await adapter.start("rtmp://example/live")
+        mock_proc.returncode = 1          # FFmpeg ist weg
+
+        assert adapter.status()["status"] == "error"
+        assert adapter.status()["status"] == "error", "Fehler muss stehen bleiben"
+
+        assert (await adapter.stop())["status"] == "stopped"
+        assert adapter.status() == {"status": "idle"}
+
+        # Ein Neustart räumt den Fehler ebenfalls weg
+        neu = _make_mock_process()
+        with patch("asyncio.create_subprocess_exec", new=AsyncMock(return_value=neu)):
+            adapter._failure = "FFmpeg exited unexpectedly"
+            assert (await adapter.start("rtmp://example/live"))["status"] == "streaming"
+            assert adapter.status()["status"] == "streaming"
+            await adapter.stop()

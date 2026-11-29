@@ -338,31 +338,41 @@ Zusammenfassung, Bibelstellen), falls sie vorher gelaufen ist. Neu transkribiert
 
 ### Vermeldungen in die Gemeinde-App
 
-Hat der Gottesdienst einen Track *Vermeldungen*, liest Akouo ihn nach dem Gottesdienst aus dem
-Transkript, sobald die Segmentliste aufgeht, und fragt: **„Stimmen die Vermeldungen so zum
-Hochladen?“** Darunter stehen die Einträge als Karten:
+**Seit 16. November 2026:** Nach jedem Stopp sucht Akouo die Vermeldungen von selbst, im
+Hintergrund — ein Track *Vermeldungen* ist dafür nicht mehr nötig. Was es findet, geht als
+**Entwurf** in die Gemeinde-App. Bestätigt wird dort, von den Admins unter *Verwaltung →
+Vermeldungen*, nicht mehr am Tablet. Vorher ist nichts davon für die Gemeinde sichtbar.
 
-| Art | wohin | vorausgewählt |
-|---|---|---|
-| Termin | Kalender der Gemeinde-App, sichtbar nur für Mitglieder | ja, wenn ein Datum erkannt wurde |
-| Hinweis | Schwarzes Brett, läuft nach 14 Tagen ab | ja |
-| Gebetsanliegen | Schwarzes Brett, Kategorie Gebetsanliegen | **nein** — darin stehen Namen und Krankheiten |
+Gesucht wird hinter der **letzten Predigt** (30 s davor fängt es an) bis zum Ende der
+Aufnahme; ohne Predigt hinter dem letzten Beitrag, der exportiert wird. Ein gesetzter Track
+*Vermeldungen* zählt zusätzlich, mit 30 s Rand davor und danach. Erst fragt ein kurzer Check
+je Minute „ist das eine Vermeldung?“, dann wird das Stück **aus der Aufnahme neu
+verschriftet** — das Live-Transkript zerreißt Sätze, am 6. November ging so das „morgen“ vor
+„ab 17 Uhr“ verloren — und wie bisher gelesen: Einträge nur mit wörtlichem Beleg, Daten
+gegen den Tag des Gottesdienstes gerechnet.
 
-- Titel, Datum, Uhrzeit und Ort sind in der Karte änderbar; darunter steht der Satz aus dem
-  Transkript, aus dem der Eintrag stammt. Was das Modell nicht belegen konnte, erscheint gar nicht.
-- „nächsten Samstag“, „am 23.“, „morgen“ rechnet Akouo gegen den Tag des Gottesdienstes aus.
-  Gelingt das nicht, steht *bitte Datum und Uhrzeit prüfen*, und der Termin ist abgewählt.
-- **Bestehende Termine werden geändert, nicht verdoppelt.** Beim Lesen schaut Akouo, was an dem
-  Tag schon im Kalender steht. Passt genau ein Termin (gleicher Tag, morgens vor 13 Uhr bzw.
-  abends), zeigt die Karte *Ändert: Gottesdienst morgens · 10:00*; passen mehrere, wählt man
-  ihn im Auswahlfeld. Neu angelegt wird nur, was wirklich ein eigener Termin ist.
-- Art **Thema** — „nächste Woche ist das Thema Psalm 22“ — setzt in der Beschreibung des
-  Gottesdienstes die Zeile `Thema: Psalm 22` (eine alte Thema-Zeile wird ersetzt, alles andere
-  bleibt). Ohne passenden Gottesdienst im Kalender wird nichts angelegt.
-- Der Kalender führt jeden Termin als eigene Zeile — eine Änderung trifft genau diesen Tag.
-- **Ja, hochladen** trägt ein; danach steht dort, wie viele angekommen sind, mit **Rückgängig**.
-  **Nicht hochladen** verwirft; **Neu lesen** fragt das Modell noch einmal.
-- Braucht dieselben Zugangsdaten wie *Online stellen* (`ONLINE_*` in `audio_service/.env`).
+Zu jedem Eintrag gehen Titel, Datum, Uhrzeit, Ort, Art (Termin, Thema, Hinweis,
+Gebetsanliegen), das Belegzitat, der Bezug zur Aufnahme und eine Hörprobe (±10 s um das
+Zitat) in die App. Die Segmentliste zeigt nur noch, was hinüberging:
+
+| Karte | heißt |
+|---|---|
+| *Sucht die Vermeldungen…* | läuft, rund ein bis drei Minuten nach dem Stopp |
+| *3 Vermeldungen als Entwurf an die App geschickt · In der App prüfen* | fertig; der Link öffnet die Prüfliste |
+| *Keine Vermeldungen gefunden — vielleicht wurde vorher gestoppt.* | hinter der Predigt stand nichts. Kein Fehler |
+| *… gefunden — Gemeinde-App nicht eingerichtet* | `ONLINE_API_*` fehlt in `audio_service/.env` |
+| *Suche fehlgeschlagen* | Sprachmodell, Audio-Dienst oder App nicht erreichbar — **Neu suchen** |
+
+- **Neu suchen** ist gefahrlos: Die App legt dieselbe Vermeldung nicht zweimal an, und was ein
+  Admin schon übernommen oder verworfen hat, schlägt sie nicht wieder vor — auch nicht, wenn
+  dieselbe Beerdigung morgens und abends angesagt wurde.
+- Ob ein Termin einen bestehenden ändert („Thema: Psalm 22“ im Gottesdienst morgens) oder
+  neu angelegt wird, entscheidet die App beim Prüfen, gegen den Kalender, wie er dann ist.
+- Braucht `ONLINE_API_URL`, `ONLINE_API_EMAIL`, `ONLINE_API_PASSWORT` (ein Admin-Konto der
+  App) — den Speicher (`ONLINE_S3_*`) nicht.
+- **Vermeldungen werden nie exportiert** — weder aufs NAS noch auf die Station noch als
+  Aufnahme in die App, auch nicht einzeln. Der Knopf *Exportieren* fehlt in dieser Zeile.
+- Schnittstelle und Status im Einzelnen: [vermeldungen-schnittstelle.md](vermeldungen-schnittstelle.md).
 
 ### Vorschlag beim Start: was laut Kalender dran ist
 
@@ -493,6 +503,18 @@ zwischen „Stream starten" und „Stream stoppen" anhand des echten Zustands vo
 - Ist in den Einstellungen kein Ziel hinterlegt, sendet der Audio-Service an das Ziel aus der `.env`.
 - Das Stoppen einer Aufnahme lässt einen laufenden Stream **weiterlaufen** (seit 18.10.2026) —
   nach dem letzten Lied wird oft noch gesprochen. Der Stream hat seinen eigenen Knopf.
+- **Kopfzeile (seit 16.11.2026):** Start/Stopp und der Zustand sitzen oben in der Leiste, auf
+  jeder Seite. Stoppen fragt nach. Die Dashboard-Karte zeigt nur noch die Einzelheiten.
+  Der Punkt kommt von `GET /api/streaming/health` und heißt:
+  - **grün** — FFmpeg läuft, hat in den letzten 5 s Audio bekommen, und Icecast führt den Mount
+    in `status-json.xsl` (bei RTMP entfällt die Server-Prüfung);
+  - **rot** — Encoder abgestürzt, seit 5 s kein Audio mehr an FFmpeg, oder Audio-Dienst weg.
+    Ein Absturz bleibt rot stehen, bis jemand neu startet oder stoppt;
+  - **gelb** — läuft gerade an (bis 15 s), oder Icecast führt den Mount nicht bzw. ist nicht
+    erreichbar, obwohl lokal gesendet wird;
+  - **grau** — aus.
+  Ist ein Telefon eingerichtet, steht sein Zustand als zweiter Punkt daneben.
+  Icecast wird höchstens alle 10 s gefragt und nur, solange gesendet wird.
 
 ### Weitere Bereiche
 
@@ -802,7 +824,8 @@ löscht. Kein Dialog — der kostet mitten im Gottesdienst mehr, als er schützt
 
 `Gemeindegesang`, `Gebet`, `Ansage` und `Vermeldungen` werden markiert, damit der Ablauf
 vollständig dokumentiert ist, beim Sammel-Export aber übersprungen. Einzeln exportieren bleibt
-möglich.
+möglich — außer bei `Vermeldungen`: die gehen nie als Audio hinaus, sondern als Entwürfe in
+die Gemeinde-App (Abschnitt 3, *Vermeldungen in die Gemeinde-App*).
 
 **Mitten im Gottesdienst einschalten**
 
@@ -1172,6 +1195,49 @@ Sie läuft unabhängig vom Livestream — Stream starten oder stoppen fasst sie 
   in der SRT-Adresse auf der Kommandozeile. Wer auf dem Mac angemeldet ist, sieht sie also
   mit `ps`. Auf dem Gemeinde-Mac mit einem Benutzer ist das hinnehmbar; Meldungen und Log
   bekommen sie nur geschwärzt.
+## 5l. Typ wählen beim Track-Start, Automatik im Schatten, Lücken ergänzen
+
+**Typ wählen.** Nach „Track starten“ steht oben ein breiter Knopf **„✓ Predigt übernehmen“**
+mit dem Vorschlag, darunter vier große Kacheln, immer an derselben Stelle, und alle übrigen
+aktiven Beitragsarten klein, aber ohne Aufklappen. Welche groß sind, bestimmt
+*Einstellungen → Beitragsarten → „Häufig“* (Standard: Predigt, Chorlied, Orchester,
+Gruppenlied; die Reihenfolge folgt den Pfeilen dort).
+
+**Woher der Vorschlag kommt.** Die Erkennung läuft bei jeder Aufnahme mit, auch bei
+ausgeschaltetem Automodus — im *Schatten*: Sie setzt dann keine Marker, schätzt aber den
+laufenden Track ein. Diese Einschätzung steht im Knopf („laut Automatik“). Hat sie noch
+keine — sie braucht rund 45 s Ton —, kommt der nächste Punkt aus der Gottesdienst-Vorlage
+(„laut Ablauf“); gibt es keinen, fehlt der Knopf. Der Schalter in der Aufnahme-Karte zeigt
+dann „die Automatik macht nur Vorschläge“. Abschalten: `AUTOMATIK_SCHATTEN=0` in
+`audio_service/.env`, dann Neustart des Audio-Dienstes (nicht während einer Aufnahme).
+Eingeschalteter Automodus verhält sich wie bisher; er übernimmt beim Einschalten, was der
+Schatten schon erkannt hat.
+
+**Lücken ergänzen.** Wurde ohne Automatik aufgenommen, fehlt im Ablauf alles, was niemand
+markiert hat — Gebet, Gemeindegesang, Ansagen. Nach dem Stopp erkennt die Automatik die ganze
+Aufnahme im Hintergrund (rund eine Minute für zwei Stunden; die Exportliste zeigt das an und
+lädt sich nach) und trägt diese Bereiche als Tracks nach:
+
+- **blass, kursiv, „von Automatik ergänzt“**, ohne Nummer;
+- **nie exportiert** — weder NAS noch Station noch Gemeinde-App, auch nicht einzeln oder
+  ausdrücklich ausgewählt. Gesperrt in der API und noch einmal im Audio-Dienst;
+- erst **„✓ Bestätigen“** (oder ein anderer Typ im Auswahlfeld, auch in der Großansicht)
+  macht daraus einen Hand-Track, der normal exportiert wird. Teilen oder Kanten verschieben
+  bestätigt nicht;
+- **Hand-Tracks werden nie angefasst**: kein Verschieben, Umbenennen oder Überlappen; ein
+  Track ohne Ende reicht weiter bis zum nächsten Hand-Track. Reste unter 10 s bleiben leer;
+- „Neu erkennen“ ersetzt ergänzte Tracks wie andere Automatik-Marker.
+
+Nicht ergänzt wird, wenn der Automodus beim Stopp lief oder Marker gesetzt hat, oder wenn
+*Einstellungen → Erkennung → „Lücken nach dem Stopp ergänzen“* aus ist.
+
+**Herkunft für das Nachtrainieren.** Jeder Marker trägt `quelle`: `hand`, `automatik` oder
+`luecke_auto`; dasselbe steht in `marker.json` neben der Aufnahme. Ein bestätigter Track wird
+`hand`. `scripts/pruefe_erkennung.py` zählt `luecke_auto` nicht als Wahrheit.
+
+```bash
+sqlite3 data/tontechnik.db "SELECT quelle, marker_type, count(*) FROM markers GROUP BY 1, 2;"
+```
 
 ---
 

@@ -1,4 +1,5 @@
 import os
+import time
 from pathlib import Path
 from typing import Optional
 from urllib.parse import urlsplit, urlunsplit
@@ -54,8 +55,114 @@ async def _lies_status() -> dict:
         try:
             response = await client.get(f"{STREAMING_SERVICE_URL}/api/streaming/status")
             return response.json()
-        except httpx.ConnectError:
-            return {"status": "error", "message": uebersetze("Stream-Dienst nicht erreichbar")}
+        except (httpx.TransportError, ValueError):
+            return {"status": "error", "unreachable": True,
+                    "message": uebersetze("Stream-Dienst nicht erreichbar")}
+
+
+# ─── Gesundheit des Livestreams für die Kopfzeile ──────────────────────────
+#
+# „Knopf gedrückt" heißt noch nicht „die Gemeinde hört etwas". Drei Belege, jeder für sich:
+#   1. Der Audio-Dienst meldet den Encoder als laufend (FFmpeg-Prozess lebt).
+#   2. Er hat FFmpeg in den letzten Sekunden tatsächlich Audio übergeben.
+#   3. Der Icecast-Server führt unseren Mount in seiner Statusliste.
+# Fällt 1 oder 2 aus, ist der Stream sicher kaputt (rot). Fehlt nur 3, kann der Server
+# sich auch verspäten oder den Mount verbergen — das ist gelb, nicht rot.
+
+DATEN_STILL_S = 5.0     # so lange ohne Audio an FFmpeg ist kein Ruckler mehr
+ANLAUF_S = 15           # so lange darf der Server brauchen, bis er den Mount listet
+SERVER_CACHE_S = 10.0   # die Kopfzeile fragt alle paar Sekunden — Icecast nicht so oft
+
+_server_cache: dict = {}
+
+
+def _mount_gelistet(icestats: dict, mount: str) -> bool:
+    """Führt Icecasts status-json.xsl diesen Mount? `source` ist ein Objekt bei einer
+    Quelle, eine Liste bei mehreren und fehlt ganz, wenn niemand sendet."""
+    quellen = icestats.get("source") or []
+    if isinstance(quellen, dict):
+        quellen = [quellen]
+    for quelle in quellen:
+        if not isinstance(quelle, dict):
+            continue
+        try:
+            pfad = urlsplit(str(quelle.get("listenurl") or "")).path
+        except ValueError:
+            continue
+        if pfad and pfad.rstrip("/") == mount.rstrip("/"):
+            return True
+    return False
+
+
+async def _server_bestaetigt(listen_url: Optional[str]) -> Optional[str]:
+    """'bestaetigt', 'fehlt' oder 'unbekannt' — None, wenn sich das Ziel nicht prüfen lässt
+    (RTMP hat keine öffentliche Statusseite)."""
+    if not listen_url:
+        return None
+    teile = urlsplit(listen_url)
+    if not teile.path or teile.path == "/":
+        return None
+    jetzt = time.monotonic()
+    zwischen = _server_cache.get(listen_url)
+    if zwischen and jetzt - zwischen[0] < SERVER_CACHE_S:
+        return zwischen[1]
+    status_url = urlunsplit((teile.scheme, teile.netloc, "/status-json.xsl", "", ""))
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            antwort = await client.get(status_url)
+        icestats = antwort.json().get("icestats") or {}
+        ergebnis = "bestaetigt" if _mount_gelistet(icestats, teile.path) else "fehlt"
+    except (httpx.HTTPError, ValueError, AttributeError):
+        ergebnis = "unbekannt"
+    _server_cache[listen_url] = (jetzt, ergebnis)
+    return ergebnis
+
+
+def bewerte_stream(data: dict, server: Optional[str]) -> dict:
+    """Zustand für den Punkt in der Kopfzeile: aus, startet, live, warnung oder fehler."""
+    status = data.get("status", "idle")
+    if status == "streaming":
+        elapsed = data.get("elapsed_seconds") or 0
+        # Ältere Audio-Dienste liefern den Datenzähler noch nicht — dann zählt nur der Prozess.
+        if "seconds_since_data" in data:
+            seit = data.get("seconds_since_data")
+            still = seit >= DATEN_STILL_S if seit is not None else elapsed >= DATEN_STILL_S
+            if still:
+                return {"zustand": "fehler", "text": uebersetze("Keine Audiodaten beim Encoder")}
+            if seit is None:
+                # Noch kein einziges Byte beim Encoder — grün erst mit Daten
+                return {"zustand": "startet", "text": uebersetze("Verbindet mit dem Server…")}
+        if server in (None, "bestaetigt"):
+            return {"zustand": "live", "text": uebersetze("Live"), "sekunden": elapsed}
+        if elapsed < ANLAUF_S:
+            return {"zustand": "startet", "text": uebersetze("Verbindet mit dem Server…")}
+        if server == "fehlt":
+            return {"zustand": "warnung", "text": uebersetze("Server meldet den Stream nicht"),
+                    "sekunden": elapsed}
+        return {"zustand": "warnung", "text": uebersetze("Server nicht erreichbar"),
+                "sekunden": elapsed}
+    if status == "error":
+        if data.get("unreachable"):
+            return {"zustand": "fehler", "text": uebersetze("Stream-Dienst nicht erreichbar")}
+        return {"zustand": "fehler", "text": uebersetze("Encoder ausgefallen")}
+    if not data.get("configured", True):
+        return {"zustand": "aus", "text": uebersetze("Nicht konfiguriert")}
+    return {"zustand": "aus", "text": uebersetze("Aus")}
+
+
+def bewerte_telefon(data: dict) -> Optional[dict]:
+    """Nur gelesen — die Telefon-Logik selbst steckt im Audio-Dienst."""
+    telefon = data.get("telefon") or {}
+    if not telefon.get("configured"):
+        return None
+    ts = telefon.get("status")
+    if ts == "verbunden":
+        return {"zustand": "live", "text": uebersetze("Verbunden")}
+    if ts == "verbindet":
+        return {"zustand": "startet", "text": uebersetze("Wählt ein…")}
+    if ts == "fehler":
+        return {"zustand": "fehler", "text": uebersetze("Fehler")}
+    return {"zustand": "aus", "text": uebersetze("Aus")}
 
 
 def _status_karte(request: Request, data: dict, listen_url: Optional[str]):
@@ -87,6 +194,25 @@ async def streaming_status(request: Request, db: AsyncSession = Depends(get_db))
     if request.headers.get("HX-Request"):
         return _status_karte(request, data, listen_url)
     return {**data, "listen_url": listen_url}
+
+
+@router.get("/health")
+async def streaming_health(db: AsyncSession = Depends(get_db)) -> dict:
+    """Kurzbefund für die Kopfzeile, auf jeder Seite. Icecast wird nur gefragt, solange
+    gesendet wird."""
+    data = await _lies_status()
+    server = None
+    if data.get("status") == "streaming":
+        server = await _server_bestaetigt(
+            _listen_url(await _get_stream_target(db) or data.get("target")))
+    telefon = data.get("telefon") or {}
+    return {
+        "stream": bewerte_stream(data, server),
+        "telefon": bewerte_telefon(data),
+        "server": server,
+        # Derselbe Maßstab wie der Knopf im Dashboard: „Stoppen", solange einer der Wege läuft.
+        "laeuft": data.get("status") == "streaming" or bool(telefon.get("aktiv")),
+    }
 
 
 @router.post("/start")

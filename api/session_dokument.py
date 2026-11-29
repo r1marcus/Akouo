@@ -74,8 +74,11 @@ async def _sammeln(session: RecordingSession, db: AsyncSession) -> dict:
             "von_s": round(von, 2),
             "bis_s": None if bis is None else round(bis, 2),
             "dauer_s": None if bis is None else round(bis - von, 2),
-            "exportieren": typen.exportieren(m.marker_type),
+            # Ergänzte, unbestätigte Tracks gehen nie hinaus — siehe api/ergaenzen.py
+            "exportieren": typen.exportieren(m.marker_type) and m.quelle != "luecke_auto",
             "grenzen_von_hand": bool(getattr(m, "nudge_manual", False)),
+            # hand | automatik | luecke_auto — fürs Nachtrainieren
+            "quelle": m.quelle or "hand",
         })
 
     return {
@@ -100,8 +103,9 @@ def _als_text(daten: dict) -> str:
     for b in daten["beitraege"]:
         bis = _zeit(b["bis_s"]) if b["bis_s"] is not None else "läuft"
         dauer = _zeit(b["dauer_s"]) if b["dauer_s"] is not None else "—"
+        ergaenzt = "  (von der Automatik ergänzt)" if b.get("quelle") == "luecke_auto" else ""
         kopf.append(f"{b['nr']:>3}  {_zeit(b['von_s']):>7}  {bis:>7}  {dauer:>6}  "
-                    f"{b['typ']:<18}{'ja' if b['exportieren'] else 'nein'}")
+                    f"{b['typ']:<18}{'ja' if b['exportieren'] else 'nein'}{ergaenzt}")
     nicht = [b for b in daten["beitraege"] if not b["exportieren"]]
     if nicht:
         kopf += ["", f"{len(nicht)} Beiträge sind dokumentiert, werden aber nicht exportiert."]

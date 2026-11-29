@@ -18,10 +18,12 @@ from database import get_db
 from models import (AutoMarker, CopyCenterAblage, Marker, MarkerLuecke, MarkerType, OnlineAblage,
                     RecordingSession, SegmentExport, SegmentInsight)
 import einstellungen
+import ergaenzen
 import nas_pfad
 import online as online_modul
 import session_dokument
 import typen
+import vermeldungs_suche
 from routers.service import _stored_current
 from sprache import uebersetze
 
@@ -176,6 +178,11 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
     A marker with ended_at_ts spans exactly that range — everything between two tracks
     (setup, talking) belongs to no segment. Markers without an end fall back to the old
     rule: up to the next marker, or to the end of the session.
+
+    Von der Automatik ergänzte Tracks (quelle = luecke_auto) zählen dabei nicht als
+    „nächster Marker" — ein Hand-Track ohne Ende wird durch sie nie kürzer. Sie selbst
+    werden umgekehrt von jedem Hand-Track freigehalten und bekommen weder Nummer noch
+    Platz im Sammel-Export.
     """
     markers_q = await db.execute(
         select(Marker).where(Marker.session_id == session.id).order_by(Marker.placed_at_ts)
@@ -217,12 +224,15 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
         luecken_je_marker.setdefault(luecke.marker_id, []).append(luecke)
 
     segments: list[dict] = []
+    nr = 0
     for idx, m in enumerate(markers):
         start = float(m.placed_at_ts) + float(m.start_nudge or 0.0)
+        gesperrt = ergaenzen.gesperrt(m)
+        # Der nächste Marker, der einen Track ohne Ende begrenzt — ergänzte zählen nicht
+        nxt = next((n for n in markers[idx + 1:] if gesperrt or not ergaenzen.gesperrt(n)), None)
         if m.ended_at_ts is not None:
             end = float(m.ended_at_ts)
-        elif idx + 1 < len(markers):
-            nxt = markers[idx + 1]
+        elif nxt is not None:
             end = float(nxt.placed_at_ts) + float(nxt.start_nudge or 0.0)
         else:
             end = float(session_end_seconds)
@@ -233,10 +243,17 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
 
         luecken, teile = luecken_und_teile(start, end, luecken_je_marker.get(m.id, []))
         existing = exports_by_marker.get(m.id)
+        # Die Nummer zählt nur, was ein Mensch gesetzt oder bestätigt hat: ein ergänzter
+        # Track verschiebt die Dateinamen der Hand-Tracks nicht.
+        if not gesperrt:
+            nr += 1
         segments.append({
             "marker_id": m.id,
             "marker_type": m.marker_type,
-            "index": idx + 1,
+            "index": None if gesperrt else nr,
+            "quelle": m.quelle or ergaenzen.QUELLE_HAND,
+            # Von der Automatik ergänzt und noch nicht bestätigt: geht nirgendwohin hinaus
+            "gesperrt": gesperrt,
             "start_seconds": round(start, 3),
             "end_seconds": round(end, 3),
             "duration_seconds": round(sum(b - a for a, b in teile), 3),
@@ -245,7 +262,10 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
             "nudge_manual": bool(m.nudge_manual),
             # Gemeindegesang, Gebet, Ansagen werden markiert, damit der Ablauf
             # vollständig ist — beim Sammel-Export aber übersprungen.
-            "exportieren": typen.exportieren(m.marker_type),
+            # Vermeldungen nie — auch nicht, wenn jemand die Beitragsart umstellt;
+            # ergänzte, unbestätigte Tracks auch nicht.
+            "exportieren": typen.exportieren(m.marker_type) and not gesperrt
+                           and not vermeldungs_suche.nie_exportieren(m.marker_type),
             "export": None if existing is None else {
                 "id": existing.id,
                 "mp3_filename": existing.mp3_filename,
@@ -259,6 +279,16 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
             },
         })
 
+    # Ergänzte Tracks von allen anderen freihalten — wer einen Hand-Track nachträglich
+    # über einen ergänzten zieht, hat recht.
+    belegt = [(s["start_seconds"], s["end_seconds"]) for s in segments if not s["gesperrt"]]
+    for seg in segments:
+        if seg["gesperrt"]:
+            von, bis = ergaenzen.beschneiden(seg["start_seconds"], seg["end_seconds"], belegt)
+            seg["start_seconds"], seg["end_seconds"] = von, bis
+            seg["luecken"], seg["teile"] = [], [[von, bis]]
+            seg["duration_seconds"] = round(bis - von, 3)
+
     # Auf dem NAS zählt das Archiv fortlaufend — Track-01, -02, … ohne Lücken für
     # Gemeindegesang, Gebet und Ansagen, die beim Sammel-Export nicht mitgehen. Wer so
     # einen Beitrag doch einzeln exportiert, bekommt eine Nummer hinter allen regulären,
@@ -266,7 +296,9 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
     nas_nr = 0
     for nur_regulaere in (True, False):
         for seg in segments:
-            if seg["exportieren"] is nur_regulaere:
+            if seg["gesperrt"]:
+                seg["nas_nr"] = None
+            elif seg["exportieren"] is nur_regulaere:
                 nas_nr += 1
                 seg["nas_nr"] = nas_nr
     return segments
@@ -314,6 +346,7 @@ async def latest_stopped_segments(request: Request, db: AsyncSession = Depends(g
             "started_at": sess.started_at.isoformat() if sess.started_at else None,
             "stopped_at": sess.stopped_at.isoformat() if sess.stopped_at else None,
             "segments": segments,
+            "ergaenzt_laeuft": ergaenzen.laeuft(sess.id),
             **(await _export_vorgaben(db)),
         },
     )
@@ -380,6 +413,7 @@ async def list_segments(
         "started_at": session.started_at.isoformat() if session.started_at else None,
         "stopped_at": session.stopped_at.isoformat() if session.stopped_at else None,
         "segments": segments,
+        "ergaenzt_laeuft": ergaenzen.laeuft(session.id),
     }
     if request.headers.get("HX-Request"):
         payload.update(await _export_vorgaben(db))
@@ -420,6 +454,9 @@ async def refine_session(session: RecordingSession, db: AsyncSession) -> RefineR
     async with httpx.AsyncClient(timeout=120.0) as client:
         for seg in segments:
             marker = markers.get(seg["marker_id"])
+            # Ergänzte Tracks kommen schon aus der Erkennung über die ganze Aufnahme
+            if marker is not None and ergaenzen.gesperrt(marker):
+                continue
             if marker is None or marker.nudge_manual:
                 if marker is not None and marker.ended_at_ts is not None:
                     voriges_ende = max(voriges_ende, seg["end_seconds"])
@@ -519,7 +556,9 @@ async def neu_erkennen_session(session: RecordingSession, db: AsyncSession) -> N
     for seg in segments:
         m = markers[seg["marker_id"]]
         a = auto.get(m.id)
-        (bleiben if _von_hand(m, seg, a.typ if a else None) else weg).append((seg, m))
+        # Ergänzte, unbestätigte Tracks sind Automatik — sie werden mit ersetzt
+        bleibt = not ergaenzen.gesperrt(m) and _von_hand(m, seg, a.typ if a else None)
+        (bleiben if bleibt else weg).append((seg, m))
 
     for _, m in weg:
         insight = (await db.execute(
@@ -545,6 +584,7 @@ async def neu_erkennen_session(session: RecordingSession, db: AsyncSession) -> N
             placed_at_ts=b["start_s"],
             placed_at_wall=session.started_at + timedelta(seconds=b["start_s"]),
             ended_at_ts=b["ende_s"],
+            quelle=ergaenzen.QUELLE_AUTOMATIK,
         )
         db.add(marker)
         await db.flush()
@@ -635,6 +675,16 @@ async def export_segment(
     marker = await db.get(Marker, marker_id)
     if marker is None or marker.session_id != session_id:
         raise HTTPException(status_code=404, detail=f"Marker {marker_id} not found in session {session_id}")
+    # Von der Automatik ergänzt und von niemandem bestätigt: geht weder aufs NAS noch auf
+    # die Station noch in die App. Hart hier, nicht nur über die Vorauswahl — und der
+    # Audio-Dienst prüft es noch einmal (quelle im Payload).
+    if ergaenzen.gesperrt(marker):
+        raise HTTPException(status_code=409, detail=uebersetze(
+            "Von der Automatik ergänzt — erst den Typ bestätigen, dann exportieren"))
+    # Vermeldungen gehen als Entwürfe in die App, nie als Audio hinaus — kein NAS, keine
+    # Station, keine Aufnahme in der App. Auch nicht einzeln.
+    if vermeldungs_suche.nie_exportieren(marker.marker_type):
+        raise HTTPException(status_code=409, detail=uebersetze("Vermeldungen werden nie exportiert"))
 
     # Recompute boundaries (single source of truth)
     segments = await _build_segments(session, db)
@@ -721,6 +771,8 @@ async def export_segment(
             select(MarkerType.klang_klasse).where(MarkerType.name == marker.marker_type)
         )).scalar_one_or_none(),
         "marker_type": marker.marker_type,
+        # Der Audio-Dienst lehnt luecke_auto selbst noch einmal ab
+        "quelle": marker.quelle or ergaenzen.QUELLE_HAND,
     }
     # Gottesdienste gehen zusätzlich ins CopyCenter — Hochzeiten und Sonstiges nicht,
     # dort gibt es für sie keine Ablage.
@@ -738,7 +790,8 @@ async def export_segment(
     if online:
         item = online_modul.eintrag(folder, _nas_track_name(seg["nas_nr"], marker.marker_type),
                                     marker.marker_type, seg["nas_nr"], insight,
-                                    session.service_type, session.thema)
+                                    session.service_type, session.thema,
+                                    quelle=marker.quelle or ergaenzen.QUELLE_HAND)
         if item is not None:
             payload["online"] = item
             # Ersetzen nur, was von hier schon einmal online gestellt wurde

@@ -12,7 +12,7 @@
           <button @click="blaettern(-1)" :disabled="idx === 0"
                   class="btn h-10 w-10 bg-white/[0.06] text-zinc-200 hover:bg-white/10 disabled:opacity-30"
                   :aria-label="tr('Voriger Track')">‹</button>
-          <span class="font-mono text-sm text-zinc-500" x-text="String(track.index).padStart(2, '0')"></span>
+          <span class="font-mono text-sm text-zinc-500" x-text="track.index ? String(track.index).padStart(2, '0') : '··'"></span>
           <select class="field h-10 min-h-10 py-0 pr-8 text-base font-semibold" style="width: auto"
                   @change="typSetzen($event.target.value)">
             <template x-for="a in daten.beitragsarten" :key="a">
@@ -21,6 +21,11 @@
           </select>
           <span x-show="laeuft" class="rounded-full bg-sky-500/20 px-2 py-0.5 text-xs text-sky-200">{{ t("läuft") }}</span>
           <span x-show="track.exportiert" class="rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs text-emerald-300">{{ t("exportiert") }}</span>
+          {# Von der Automatik ergänzt: geht nirgendwohin hinaus, bis jemand den Typ bestätigt.
+             Einen anderen Typ wählen bestätigt ebenfalls. #}
+          <span x-show="track.gesperrt" class="rounded-full bg-violet-500/15 px-2 py-0.5 text-xs text-violet-200">{{ t("von Automatik ergänzt") }}</span>
+          <button x-show="track.gesperrt" @click="bestaetigen()" :disabled="track.marker_type === 'Unbenannt'"
+                  class="btn h-10 px-3 text-sm bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40">{{ t("✓ Bestätigen") }}</button>
           <button @click="blaettern(1)" :disabled="idx >= daten.tracks.length - 1"
                   class="btn h-10 w-10 bg-white/[0.06] text-zinc-200 hover:bg-white/10 disabled:opacity-30"
                   :aria-label="tr('Nächster Track')">›</button>
