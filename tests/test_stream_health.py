@@ -157,6 +157,27 @@ async def test_server_wird_gefragt_und_zwischengespeichert():
     assert client.get.call_args.args[0] == "http://icecast.example:8000/status-json.xsl"
 
 
+def _versteckter_mount(code):
+    """Icecast ohne Quellen in der Liste; der Mount selbst antwortet mit `code`."""
+    client = _icecast_antwort({"icestats": {"server_id": "Icecast 2.4.4"}})
+    mount = MagicMock(status_code=code)
+    strom = MagicMock()
+    strom.__aenter__ = AsyncMock(return_value=mount)
+    strom.__aexit__ = AsyncMock(return_value=False)
+    client.stream = MagicMock(return_value=strom)
+    return client
+
+
+@pytest.mark.anyio
+async def test_versteckter_mount_wird_direkt_gefragt():
+    from routers import streaming
+    streaming._server_cache.clear()
+    with patch("httpx.AsyncClient", return_value=_versteckter_mount(401)):
+        assert await streaming._server_bestaetigt("http://ice.example:8000/a") == "bestaetigt"
+    with patch("httpx.AsyncClient", return_value=_versteckter_mount(404)):
+        assert await streaming._server_bestaetigt("http://ice.example:8000/b") == "fehlt"
+
+
 @pytest.mark.anyio
 async def test_server_unerreichbar_oder_ohne_ziel():
     from routers.streaming import _server_bestaetigt

@@ -320,6 +320,70 @@
                 }
             },
         });
+
+        // Übersetzung in der Kopfzeile — klein neben dem Stream (Rückmeldung 29.11.).
+        // Unsichtbar, solange der Audio-Dienst sie nicht eingerichtet meldet.
+        Alpine.store('ue', {
+            d: null,
+            busy: false,
+            init() {
+                this.load();
+                setInterval(() => { if (!this.busy) this.load(); }, 3000);
+            },
+            async load() {
+                try {
+                    const r = await fetch('/api/uebersetzung/status');
+                    if (r.ok) this.d = await r.json();
+                } catch (_) { /* offline-first: keep last known */ }
+            },
+            get sichtbar() {
+                return Boolean(this.d && this.d.configured && this.d.status !== 'nicht_eingerichtet'
+                    && this.d.grund !== 'dienst');
+            },
+            get aktiv() { return Boolean(this.d && this.d.aktiv); },
+            punkt() {
+                const s = this.d && this.d.status;
+                if (s === 'laeuft') return this.d.uebersetzer_verbunden
+                    ? 'bg-emerald-500 animate-pulse shadow-[0_0_12px_2px_rgba(16,185,129,0.45)]'
+                    : 'bg-emerald-500';
+                if (s === 'verbindet') return 'bg-amber-400 animate-pulse';
+                if (s === 'fehler') return 'bg-red-500';
+                return 'bg-zinc-600';
+            },
+            title() {
+                if (!this.d) return tr('Übersetzung');
+                const s = this.d.status;
+                const teile = [tr('Übersetzung') + ': ' + ({laeuft: tr('Läuft'), verbindet: tr('Verbindet…'),
+                    fehler: tr('Fehler')}[s] || tr('Aus'))];
+                if (this.aktiv) {
+                    teile.push(this.d.sendet_deutsch ? tr('Sendet Deutsch') : tr('Deutsch: verbindet…'));
+                    teile.push(this.d.uebersetzer_verbunden ? tr('Übersetzer verbunden') : tr('Übersetzer nicht verbunden'));
+                    if (!this.d.dante_ausgabe) teile.push(tr('Russisch wird nicht auf Dante ausgegeben'));
+                }
+                return teile.join(' · ');
+            },
+            async schalte() {
+                if (this.busy) return;
+                const stoppen = this.aktiv;
+                if (stoppen && !confirm(tr('Übersetzung stoppen') + '?')) return;
+                this.busy = true;
+                try {
+                    const r = await fetch(stoppen ? '/api/uebersetzung/stop' : '/api/uebersetzung/start', {method: 'POST'});
+                    if (!r.ok) {
+                        let detail = tr('Fehler') + ' ' + r.status;
+                        try { detail = (await r.json()).detail || detail; } catch (_) { }
+                        Alpine.store('stream').melde((stoppen ? tr('Übersetzung konnte nicht stoppen:')
+                            : tr('Übersetzung konnte nicht starten:')) + ' ' + detail);
+                    } else {
+                        this.d = await r.json();
+                    }
+                } catch (e) {
+                    Alpine.store('stream').melde(trf('Netzwerkfehler: {fehler}', {fehler: e.message}));
+                } finally {
+                    this.busy = false;
+                }
+            },
+        });
     });
     </script>
     <script src="{{ static_url('spur.js') }}" defer></script>
@@ -421,6 +485,26 @@
                         class="min-h-11 w-11 inline-flex items-center justify-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-default">
                     <svg x-show="!$store.stream.laeuft" class="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9.5-5.5z"/></svg>
                     <span x-show="$store.stream.laeuft" x-cloak class="w-3 h-3 rounded-sm bg-zinc-300"></span>
+                </button>
+            </div>
+
+            {# Übersetzung — klein wie der Stream daneben; Einzelheiten im Tooltip. #}
+            <div x-data x-show="$store.ue.sichtbar" x-cloak
+                 class="shrink-0 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] pl-3 p-0.5"
+                 :title="$store.ue.title()">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="$store.ue.punkt()"></span>
+                <span class="text-xs font-medium text-zinc-300">{{ t("Übersetzung") }}</span>
+                <button type="button"
+                        @click="$store.ue.schalte()"
+                        :disabled="$store.ue.busy"
+                        :title="$store.ue.aktiv ? tr('Übersetzung stoppen') : tr('Übersetzung starten')"
+                        :aria-label="$store.ue.aktiv ? tr('Übersetzung stoppen') : tr('Übersetzung starten')"
+                        :class="$store.ue.aktiv
+                            ? 'bg-white/[0.06] text-zinc-100 hover:bg-white/10'
+                            : 'bg-emerald-600 text-white hover:bg-emerald-500'"
+                        class="min-h-11 w-11 inline-flex items-center justify-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-default">
+                    <svg x-show="!$store.ue.aktiv" class="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9.5-5.5z"/></svg>
+                    <span x-show="$store.ue.aktiv" x-cloak class="w-3 h-3 rounded-sm bg-zinc-300"></span>
                 </button>
             </div>
 

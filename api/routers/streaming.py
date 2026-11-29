@@ -111,7 +111,14 @@ async def _server_bestaetigt(listen_url: Optional[str]) -> Optional[str]:
         async with httpx.AsyncClient(timeout=3.0) as client:
             antwort = await client.get(status_url)
         icestats = antwort.json().get("icestats") or {}
-        ergebnis = "bestaetigt" if _mount_gelistet(icestats, teile.path) else "fehlt"
+        if _mount_gelistet(icestats, teile.path):
+            ergebnis = "bestaetigt"
+        else:
+            # Versteckte oder geschützte Mounts fehlen in der Liste (evch.audio). Dann den
+            # Mount selbst fragen: 404 heißt „kein Sender", alles andere (200, 401) „da".
+            async with httpx.AsyncClient(timeout=3.0) as client:
+                async with client.stream("GET", listen_url) as mount:
+                    ergebnis = "fehlt" if mount.status_code == 404 else "bestaetigt"
     except (httpx.HTTPError, ValueError, AttributeError):
         ergebnis = "unbekannt"
     _server_cache[listen_url] = (jetzt, ergebnis)
