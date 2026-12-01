@@ -43,7 +43,7 @@ APP_ART = {
     # Entwürfe zum Prüfen (vermeldungs_suche.py). eintrag() lehnt sie ab.
     # Kennt die App-Tabelle (noch) nicht — hier entscheiden wir, mit ihren Arten:
     "Frauenchor": "chor", "Gebetslied": "chor", "Gemeindegesang": "allgemeingesang",
-    "Kinderlied": "lied", "Musikstück": "instrumental", "Gebet": "gebet", "Zeugnis": "zeugnis",
+    "Kinderlied": "lied", "Kinderstunde": "prosa", "Musikstück": "instrumental", "Gebet": "gebet", "Zeugnis": "zeugnis",
 }
 
 # Akouos Gottesdienstart weiß mehr als der Wochentag: eine Gebetsstunde am Samstag ist
