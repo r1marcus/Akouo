@@ -1166,8 +1166,10 @@ Sie läuft unabhängig vom Livestream — Stream starten oder stoppen fasst sie 
   10 Sekunden). Kommt vom Übersetzer 15 Sekunden lang gar nichts mehr, wird die Leitung neu
   aufgebaut.
 - Das Russisch wird nicht aufgenommen und nirgends gespeichert.
-- Verzögerung im Saal: SRT puffert 120 ms, dazu höchstens etwa 170 ms Puffer am Ausgang. Staut
-  sich mehr an, fällt das Älteste weg — der Übersetzer wird im Saal nicht immer später.
+- Verzögerung im Saal: SRT puffert 120 ms, dazu etwa 0,7 s Vorlauf am Ausgang (höchstens
+  1,5 s). Der Server liefert das Russisch in Schüben von etwa 0,6 s; mit weniger Puffer kommt
+  es am Pult abgehackt an („a, a, a“). Staut sich mehr als 1,5 s an, fällt das Älteste weg —
+  der Übersetzer wird im Saal nicht immer später.
 
 > **Achtung, Rückkopplung.** Die Übersetzungs-Ausgänge nie auf das Stream-Paar oder in eine
 > Summe routen, die ins Stream-Paar geht. Sonst hört der Übersetzer sich selbst mit

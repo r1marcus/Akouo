@@ -626,6 +626,18 @@ async def monitor_proxy():
     return StreamingResponse(relay(), media_type="audio/mpeg")
 
 
+@router.get("/kopf-pegel")
+async def kopf_pegel_proxy():
+    """Gebündelte Pegel für die Kopfzeile (Stream-Bus, Russisch) — siehe Audio-Dienst."""
+    async def relay():
+        async with httpx.AsyncClient(timeout=None) as client:
+            async with client.stream("GET", f"{AUDIO_SERVICE_URL}/api/session/kopf-pegel") as upstream:
+                async for chunk in upstream.aiter_raw():
+                    yield chunk
+    return StreamingResponse(relay(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @router.get("/audio-level")
 async def audio_level_proxy():
     """Proxy SSE stream from audio_service to browser (avoids host.docker.internal in browser)."""

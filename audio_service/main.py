@@ -273,6 +273,32 @@ async def audio_level_stream():
     return EventSourceResponse(generator())
 
 
+KOPF_PEGEL_TAKT_S = 0.05      # 20 Werte pro Sekunde …
+KOPF_PEGEL_BUENDEL = 10       # … gebündelt zweimal pro Sekunde verschickt
+
+
+@app.get("/api/session/kopf-pegel")
+async def kopf_pegel_stream():
+    """SSE für die kleinen Balken in der Kopfzeile: Stream-Bus und Russisch vom Übersetzer.
+
+    Einzelne Werte zehnmal pro Sekunde kommen übers WLAN stoßweise an — der Balken stockt.
+    Deshalb gebündelt: alle 0,5 s ein Paket mit 10 Werten im 50-ms-Raster; die Seite puffert
+    und spielt sie gleichmäßig ab (Verzögerung um 1 s ist für diese Anzeige in Ordnung)."""
+    async def generator():
+        try:
+            while True:
+                stream, ru = [], []
+                for _ in range(KOPF_PEGEL_BUENDEL):
+                    stream.append(round(continuous_recorder.get_stream_rms_level(), 6))
+                    ru.append(round(uebersetzung.pegel_ru(), 6))
+                    await asyncio.sleep(KOPF_PEGEL_TAKT_S)
+                yield {"data": json.dumps({"takt_ms": int(KOPF_PEGEL_TAKT_S * 1000),
+                                           "stream": stream, "ru": ru})}
+        except asyncio.CancelledError:
+            return
+    return EventSourceResponse(generator())
+
+
 @app.get("/api/session/levels")
 async def session_levels(
     from_seconds: float = 0.0,

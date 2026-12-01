@@ -614,5 +614,9 @@
  "„Vermeldungen“ lässt sich nicht umbenennen: daran hängt, dass sie nie exportiert werden": "“Notices” cannot be renamed: it is what keeps them out of every export",
  "„{name}“ löschen?": "Delete “{name}”?",
  "✓ Bestätigen": "✓ Confirm",
- "✓ {typ} übernehmen": "✓ Use {typ}"
+ "✓ {typ} übernehmen": "✓ Use {typ}",
+ "Übersetzer ist online": "Interpreter is online",
+ "Übersetzer ist nicht online": "Interpreter is not online",
+ "Pegel Stream": "Stream level",
+ "Störung": "Fault"
 }

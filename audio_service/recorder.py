@@ -59,11 +59,14 @@ _uebs_q: queue.Queue = queue.Queue(maxsize=UEBERSETZUNG_EINGANG_MAX_BLOECKE)
 uebersetzung_enabled = threading.Event()
 
 # Rückweg der Übersetzung: Mono-Blöcke float32, die der Callback auf die Übersetzungs-
-# Ausgänge legt. Klein, weil jeder Block hier Verzögerung im Saal ist: 8 × 1024 Frames
-# sind ~170 ms. Läuft der Puffer leer, wartet der Callback auf einen kleinen Vorlauf,
-# bevor er wieder spielt — sonst knackt jeder Netz-Ruckler einzeln.
-UEBERSETZUNG_AUSGANG_MAX_BLOECKE = 8
-UEBERSETZUNG_VORLAUF_BLOECKE = 2
+# Ausgänge legt. Läuft der Puffer leer, wartet der Callback auf einen Vorlauf, bevor er
+# wieder spielt. Gemessen am 1. Dezember 2026: Vom Server kommt das Russisch nicht
+# gleichmäßig, sondern etwa alle 0,6 s als Schub von 0,6 s Ton. Mit dem früheren Puffer
+# (~170 ms, Vorlauf ~40 ms) wurde der Großteil jedes Schubs verworfen — am Pult „a, a, a“
+# statt „aaaa“. Jetzt: Vorlauf ~0,7 s (ein ganzer Schub plus Reserve), höchstens ~1,5 s;
+# staut sich mehr, fällt das Älteste weg, damit der Übersetzer nicht immer später wird.
+UEBERSETZUNG_AUSGANG_MAX_BLOECKE = 72      # ~1,5 s bei 1024 Frames / 48 kHz
+UEBERSETZUNG_VORLAUF_BLOECKE = 34          # ~0,73 s
 
 # Rückspiel: Blöcke float32 (Frames × Ausgangskanäle), die der Callback in den Ausgang
 # legt. Begrenzt, damit ein Zuführer nie mehr als einige Sekunden vorausliest; der
@@ -91,6 +94,7 @@ class ContinuousRecorder:
         self._drain_task: Optional[asyncio.Task] = None
         self._is_recording: bool = False
         self._last_rms: float = 0.0
+        self._last_stream_rms: float = 0.0   # Stream-Bus — für den Balken in der Kopfzeile
         self._last_callback_at: float = 0.0
         self._rec_idx: list = []   # 0-based column indices into indata
         self._str_idx: list = []
@@ -296,6 +300,8 @@ class ContinuousRecorder:
         clipped = np.clip(indata, -1.0, 1.0)
         rec = clipped[:, self._rec_idx]
         self._last_rms = min(1.0, float(np.sqrt(np.mean(np.square(rec)))))
+        if self._str_idx:
+            self._last_stream_rms = min(1.0, float(np.sqrt(np.mean(np.square(clipped[:, self._str_idx])))))
         self._last_callback_at = monotonic()
         self._geliefert = True
         if self._is_recording and not self._paused:
@@ -660,6 +666,12 @@ class ContinuousRecorder:
         if not self._is_recording or self.start_time is None:
             return None
         return self._wav_offset()
+
+    def get_stream_rms_level(self) -> float:
+        """RMS des Stream-Busses in [0.0, 1.0] — was der Livestream gerade bekäme."""
+        if self._stream is None or monotonic() - self._last_callback_at > METER_STALE_SECONDS:
+            return 0.0
+        return self._last_stream_rms
 
     def get_rms_level(self) -> float:
         """Most recent ch1+2 RMS in [0.0, 1.0] — live whenever the input is open, recording or not."""

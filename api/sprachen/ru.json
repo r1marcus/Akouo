@@ -614,5 +614,9 @@
  "„Vermeldungen“ lässt sich nicht umbenennen: daran hängt, dass sie nie exportiert werden": "«Объявления собрания» нельзя переименовать: от этого зависит, что они никогда не экспортируются",
  "„{name}“ löschen?": "Удалить «{name}»?",
  "✓ Bestätigen": "✓ Подтвердить",
- "✓ {typ} übernehmen": "✓ Принять: {typ}"
+ "✓ {typ} übernehmen": "✓ Принять: {typ}",
+ "Übersetzer ist online": "Переводчик в сети",
+ "Übersetzer ist nicht online": "Переводчик не в сети",
+ "Pegel Stream": "Уровень трансляции",
+ "Störung": "Сбой"
 }

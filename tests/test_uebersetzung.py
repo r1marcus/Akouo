@@ -35,6 +35,9 @@ def cfg(monkeypatch):
     monkeypatch.setattr(c, "device_names", ["Dante"])
     monkeypatch.setattr(c, "sample_rate", 48000)
     monkeypatch.setattr(c, "blocksize", 1024)
+    # Die Ablauf-Tests rechnen mit kleinem Vorlauf; die echte Größe prüft
+    # test_puffer_fasst_einen_ganzen_schub_vom_server.
+    monkeypatch.setattr(recorder, "UEBERSETZUNG_VORLAUF_BLOECKE", 2)
     return c
 
 
@@ -138,12 +141,23 @@ def test_ueberlauf_verwirft_die_aeltesten_bloecke(cfg):
     import recorder
     cfg.uebersetzung_kanaele = [1]
     rec, _, _ = _oeffnen()
-    for i in range(20):
-        assert rec.uebersetzung_einreihen(_mono(i / 100))
+    gesamt = recorder.UEBERSETZUNG_AUSGANG_MAX_BLOECKE + 12
+    for i in range(gesamt):
+        assert rec.uebersetzung_einreihen(_mono(i / 1000))
     assert rec._uebs_aus_q.qsize() == recorder.UEBERSETZUNG_AUSGANG_MAX_BLOECKE
     out = _ausgang(rec, 1)
-    erster = 20 - recorder.UEBERSETZUNG_AUSGANG_MAX_BLOECKE
-    assert np.allclose(out[:, 0], erster / 100)     # die Neuesten bleiben, keine Verzögerung
+    erster = gesamt - recorder.UEBERSETZUNG_AUSGANG_MAX_BLOECKE
+    assert np.allclose(out[:, 0], erster / 1000)    # die Neuesten bleiben, keine Verzögerung
+
+
+def test_puffer_fasst_einen_ganzen_schub_vom_server():
+    """Messung 1.12.: der Server liefert ~0,6 s Ton auf einmal, alle ~0,6 s. Der Vorlauf
+    muss das überbrücken, sonst entstehen am Pult Lücken („a, a, a“)."""
+    import recorder
+    block_s = 1024 / 48000
+    assert recorder.UEBERSETZUNG_VORLAUF_BLOECKE * block_s >= 0.65
+    assert recorder.UEBERSETZUNG_AUSGANG_MAX_BLOECKE * block_s >= 2 * 0.65
+    assert recorder.UEBERSETZUNG_AUSGANG_MAX_BLOECKE * block_s <= 2.0   # nicht beliebig spät
 
 
 def test_vorlauf_nach_leerlauf(cfg):
@@ -254,6 +268,8 @@ def ue(monkeypatch):
     monkeypatch.setattr(c, "stream_channels", [3, 4])
     monkeypatch.setattr(c, "sample_rate", 48000)
     monkeypatch.setattr(c, "blocksize", 1024)
+    # Kein Test klopft beim echten Server an
+    monkeypatch.setattr(uebersetzung, "ru_sendet", lambda *a, **k: False)
     return uebersetzung
 
 
@@ -389,6 +405,30 @@ def test_ohne_server_nicht_eingerichtet(ue, monkeypatch):
     assert u.status() == {"status": "nicht_eingerichtet", "configured": False}
     assert u.starten()["status"] == "nicht_eingerichtet"
     assert not u.aktiv()
+
+
+def test_vor_dem_start_meldet_das_anklopfen_ob_der_uebersetzer_sendet(ue, monkeypatch):
+    sendet = {"jetzt": False}
+    monkeypatch.setattr(ue, "ru_sendet", lambda *a, **k: sendet["jetzt"])
+    monkeypatch.setattr(ue, "ANKLOPFEN_TAKT_S", 0.02)
+    u = ue.Uebersetzung(_Recorder())
+    assert _warte(lambda: u.status()["uebersetzer_online"] is False)
+    sendet["jetzt"] = True
+    assert _warte(lambda: u.status()["uebersetzer_online"] is True)
+
+
+def test_anklopfen_liest_ein_byte_oder_nichts(monkeypatch, tmp_path):
+    """Lehnt der Server ab (Prozess endet ohne ein Byte), ist der Übersetzer nicht da.
+    Ohne die ue-Fixture: hier soll das echte ru_sendet laufen — gegen ein Ersatz-Skript."""
+    import uebersetzung
+    skript = tmp_path / "srt"
+    skript.write_text("#!/bin/sh\nexit 0\n")
+    skript.chmod(0o755)
+    monkeypatch.setattr(uebersetzung.config, "srt_bin", str(skript))
+    monkeypatch.setattr(uebersetzung.config, "uebersetzung_server", "medien.example.org")
+    assert uebersetzung.ru_sendet(frist=1.0) is False
+    skript.write_text("#!/bin/sh\nprintf x\nsleep 1\n")
+    assert uebersetzung.ru_sendet(frist=1.0) is True
 
 
 def test_ohne_passphrase_nicht_eingerichtet(ue, monkeypatch):

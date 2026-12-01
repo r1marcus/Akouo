@@ -244,6 +244,83 @@
         // Livestream in der Kopfzeile — auf jeder Seite sichtbar und bedienbar.
         // Der Befund kommt fertig vom Server (/api/streaming/health): Encoder lebt, bekommt
         // Audio, und Icecast führt den Mount. Hier wird nur noch eingefärbt.
+        // Kleine Pegelbalken in den Kopfzeilen-Pillen: Stream-Bus und Russisch vom Übersetzer.
+        // Der Mac schickt alle 0,5 s ein Bündel aus 10 Werten (50-ms-Raster). Die Seite spielt
+        // sie mit VERZUG_MS Abstand im Bildschirmtakt ab — so stockt nichts, auch wenn das WLAN
+        // Pakete stoßweise liefert. Dazu Ballistik wie am Pult: sofort hoch, langsam runter.
+        // Ruht, solange der Tab verdeckt ist.
+        Alpine.store('pegel', {
+            stream: 0, ru: 0,          // angezeigte Balkenbreite in Prozent (-60…0 dBFS)
+            VERZUG_MS: 1200,           // Puffer gegen Ruckler im WLAN; bis 5 s wäre noch in Ordnung
+            ABFALL_PRO_S: 60,          // Prozentpunkte pro Sekunde beim Abklingen (≈ 36 dB/s)
+            werte: [],                 // [{t, stream, ru}] mit t = Zeitpunkt auf der Seiten-Uhr
+            es: null, retry: null, raf: null, zuletzt: 0,
+            init() {
+                this.oeffnen();
+                document.addEventListener('visibilitychange', () => {
+                    if (document.hidden) this.schliessen(); else this.oeffnen();
+                });
+            },
+            breite(rms) {
+                if (!(rms > 0)) return 0;
+                return Math.max(0, Math.min(100, (20 * Math.log10(rms) + 60) / 60 * 100));
+            },
+            farbe(prozent) {
+                return prozent > 95 ? 'bg-red-500' : (prozent > 85 ? 'bg-amber-400' : 'bg-emerald-400');
+            },
+            aufnehmen(d) {
+                // Die Werte eines Bündels liegen im Raster hinter dem Eintreffen. Beim ersten
+                // Bündel oder nach einer Lücke neu ansetzen, sonst nahtlos anhängen.
+                const takt = d.takt_ms || 50;
+                const n = Math.min(d.stream.length, d.ru.length);
+                const jetzt = performance.now();
+                const letzter = this.werte.length ? this.werte[this.werte.length - 1].t : -Infinity;
+                let t = Math.max(letzter + takt, jetzt - n * takt);
+                for (let i = 0; i < n; i++, t += takt) {
+                    this.werte.push({t, stream: this.breite(d.stream[i]), ru: this.breite(d.ru[i])});
+                }
+                if (this.werte.length > 400) this.werte.splice(0, this.werte.length - 400);
+            },
+            zeichnen(jetzt) {
+                const dt = Math.min(0.1, (jetzt - (this.zuletzt || jetzt)) / 1000);
+                this.zuletzt = jetzt;
+                const ziel = jetzt - this.VERZUG_MS;
+                while (this.werte.length > 1 && this.werte[1].t <= ziel) this.werte.shift();
+                let s = 0, r = 0;
+                const a = this.werte[0], b = this.werte[1];
+                if (a && a.t <= ziel && (b || ziel - a.t < 250)) {   // ohne Nachschub: abklingen
+                    // zwischen zwei Werten weich überblenden
+                    const f = b ? Math.min(1, (ziel - a.t) / (b.t - a.t)) : 0;
+                    s = b ? a.stream + (b.stream - a.stream) * f : a.stream;
+                    r = b ? a.ru + (b.ru - a.ru) * f : a.ru;
+                }
+                const ab = this.ABFALL_PRO_S * dt;
+                this.stream = s >= this.stream ? s : Math.max(s, this.stream - ab);
+                this.ru = r >= this.ru ? r : Math.max(r, this.ru - ab);
+                this.raf = requestAnimationFrame((t) => this.zeichnen(t));
+            },
+            oeffnen() {
+                if (this.es || document.hidden) return;
+                this.es = new EventSource('/api/sessions/kopf-pegel');
+                this.es.onmessage = (e) => {
+                    try { this.aufnehmen(JSON.parse(e.data)); } catch (_) { }
+                };
+                this.es.onerror = () => {
+                    if (this.es && this.es.readyState === EventSource.CLOSED) {
+                        this.es = null;
+                        clearTimeout(this.retry);
+                        this.retry = setTimeout(() => this.oeffnen(), 3000);
+                    }
+                };
+                if (!this.raf) this.raf = requestAnimationFrame((t) => this.zeichnen(t));
+            },
+            schliessen() {
+                if (this.es) { this.es.close(); this.es = null; }
+                if (this.raf) { cancelAnimationFrame(this.raf); this.raf = null; }
+                this.werte = []; this.stream = 0; this.ru = 0; this.zuletzt = 0;
+            },
+        });
+
         Alpine.store('stream', {
             stream: null,      // {zustand: aus|startet|live|warnung|fehler, text, sekunden?}
             telefon: null,     // gleiches Format; null, wenn kein Telefon eingerichtet ist
@@ -326,21 +403,54 @@
         Alpine.store('ue', {
             d: null,
             busy: false,
+            // Störung während der Übersetzung: der Rahmen blinkt rot (Rückmeldung 1.12.).
+            // Erst nach STOERUNG_MS am Stück — kurze Netz-Ruckler sollen nicht blinken.
+            STOERUNG_MS: 5000,
+            warAktiv: false,       // lief zuletzt — dann ist auch „Dienst weg" eine Störung
+            stoerungSeit: null,
+            stoerung: null,        // null oder Grund: deutsch|russisch|dante|dienst|start
             init() {
                 this.load();
                 setInterval(() => { if (!this.busy) this.load(); }, 3000);
             },
             async load() {
+                let erreichbar = false;
                 try {
                     const r = await fetch('/api/uebersetzung/status');
-                    if (r.ok) this.d = await r.json();
+                    if (r.ok) { this.d = await r.json(); erreichbar = true; }
                 } catch (_) { /* offline-first: keep last known */ }
+                this.pruefen(erreichbar);
+            },
+            pruefen(erreichbar) {
+                const d = this.d;
+                let grund = null;
+                if (this.warAktiv && (!erreichbar || (d && d.grund === 'dienst'))) grund = 'dienst';
+                else if (d && d.aktiv) {
+                    if (!d.sendet_deutsch) grund = 'deutsch';
+                    else if (!d.uebersetzer_verbunden) grund = 'russisch';
+                    else if (!d.dante_ausgabe) grund = 'dante';
+                } else if (d && d.status === 'fehler') grund = 'start';
+                if (erreichbar && d && d.grund !== 'dienst') this.warAktiv = Boolean(d.aktiv);
+                if (!grund) { this.stoerungSeit = null; this.stoerung = null; return; }
+                if (this.stoerungSeit === null) this.stoerungSeit = Date.now();
+                this.stoerung = Date.now() - this.stoerungSeit >= this.STOERUNG_MS ? grund : null;
+            },
+            stoerungText() {
+                return {
+                    deutsch: tr('Deutsch: verbindet…'),
+                    russisch: tr('Übersetzer nicht verbunden'),
+                    dante: tr('Russisch wird nicht auf Dante ausgegeben'),
+                    dienst: tr('Audio-Dienst nicht erreichbar'),
+                    start: tr('Fehler'),
+                }[this.stoerung] || '';
             },
             get sichtbar() {
-                return Boolean(this.d && this.d.configured && this.d.status !== 'nicht_eingerichtet'
-                    && this.d.grund !== 'dienst');
+                return this.warAktiv || Boolean(this.d && this.d.configured
+                    && this.d.status !== 'nicht_eingerichtet' && this.d.grund !== 'dienst');
             },
             get aktiv() { return Boolean(this.d && this.d.aktiv); },
+            // Grün erst, wenn der Übersetzer schon Russisch sendet — sonst grau (Rückmeldung 1.12.)
+            get online() { return Boolean(this.d && this.d.uebersetzer_online); },
             punkt() {
                 const s = this.d && this.d.status;
                 if (s === 'laeuft') return this.d.uebersetzer_verbunden
@@ -350,15 +460,36 @@
                 if (s === 'fehler') return 'bg-red-500';
                 return 'bg-zinc-600';
             },
+            // Wie beim Stream: Zustand als Wort, beim Laufen die Laufzeit mm:ss
+            text() {
+                if (!this.d) return '…';
+                const s = this.d.status;
+                const sek = this.d.laeuft_seit_s;
+                if (s === 'laeuft' && sek != null) {
+                    const g = Math.floor(sek);
+                    return String(Math.floor(g / 60)).padStart(2, '0') + ':' + String(g % 60).padStart(2, '0');
+                }
+                return {laeuft: tr('Läuft'), verbindet: tr('Verbindet…'), fehler: tr('Fehler')}[s] || tr('Aus');
+            },
+            schrift() {
+                const s = this.d && this.d.status;
+                if (s === 'laeuft') return 'text-emerald-400';
+                if (s === 'fehler') return 'text-red-400';
+                if (s === 'verbindet') return 'text-amber-400';
+                return 'text-zinc-400';
+            },
             title() {
                 if (!this.d) return tr('Übersetzung');
                 const s = this.d.status;
                 const teile = [tr('Übersetzung') + ': ' + ({laeuft: tr('Läuft'), verbindet: tr('Verbindet…'),
                     fehler: tr('Fehler')}[s] || tr('Aus'))];
+                if (this.stoerung) teile.unshift(tr('Störung') + ': ' + this.stoerungText());
                 if (this.aktiv) {
                     teile.push(this.d.sendet_deutsch ? tr('Sendet Deutsch') : tr('Deutsch: verbindet…'));
                     teile.push(this.d.uebersetzer_verbunden ? tr('Übersetzer verbunden') : tr('Übersetzer nicht verbunden'));
                     if (!this.d.dante_ausgabe) teile.push(tr('Russisch wird nicht auf Dante ausgegeben'));
+                } else {
+                    teile.push(this.online ? tr('Übersetzer ist online') : tr('Übersetzer ist nicht online'));
                 }
                 return teile.join(' · ');
             },
@@ -466,6 +597,11 @@
                 <span class="hidden sm:inline text-xs font-medium tabular-nums truncate max-w-40"
                       :class="$store.stream.schrift($store.stream.stream)"
                       x-text="$store.stream.text()"></span>
+                <span class="w-10 h-1.5 shrink-0 rounded-full bg-white/10 overflow-hidden" title="{{ t("Pegel Stream") }}" aria-hidden="true">
+                    <span class="block h-full rounded-full"
+                          :class="$store.pegel.farbe($store.pegel.stream)"
+                          :style="'width: ' + $store.pegel.stream + '%'"></span>
+                </span>
                 <template x-if="$store.stream.telefon">
                     <span class="inline-flex items-center gap-1.5 pl-2 border-l border-white/10" :title="tr('Telefon') + ': ' + $store.stream.telefon.text">
                         <svg class="w-3.5 h-3.5 text-zinc-400" viewBox="0 0 16 16" fill="currentColor" aria-label="{{ t('Telefon') }}">
@@ -490,10 +626,23 @@
 
             {# Übersetzung — klein wie der Stream daneben; Einzelheiten im Tooltip. #}
             <div x-data x-show="$store.ue.sichtbar" x-cloak
-                 class="shrink-0 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] pl-3 p-0.5"
+                 class="relative shrink-0 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] pl-3 p-0.5"
                  :title="$store.ue.title()">
+                {# Störung: roter Rahmen blinkt, bis es wieder läuft #}
+                <span x-show="$store.ue.stoerung" x-cloak aria-hidden="true"
+                      class="pointer-events-none absolute -inset-px rounded-full ring-2 ring-red-500 animate-pulse"></span>
+                <span x-show="$store.ue.stoerung" x-cloak class="sr-only" role="alert"
+                      x-text="tr('Störung') + ': ' + $store.ue.stoerungText()"></span>
                 <span class="w-2.5 h-2.5 rounded-full shrink-0" :class="$store.ue.punkt()"></span>
                 <span class="text-xs font-medium text-zinc-300">{{ t("Übersetzung") }}</span>
+                <span class="hidden sm:inline text-xs font-medium tabular-nums truncate max-w-40"
+                      :class="$store.ue.schrift()"
+                      x-text="$store.ue.text()"></span>
+                <span class="w-10 h-1.5 shrink-0 rounded-full bg-white/10 overflow-hidden" title="{{ t("Pegel Russisch") }}" aria-hidden="true">
+                    <span class="block h-full rounded-full"
+                          :class="$store.pegel.farbe($store.pegel.ru)"
+                          :style="'width: ' + $store.pegel.ru + '%'"></span>
+                </span>
                 <button type="button"
                         @click="$store.ue.schalte()"
                         :disabled="$store.ue.busy"
@@ -501,7 +650,9 @@
                         :aria-label="$store.ue.aktiv ? tr('Übersetzung stoppen') : tr('Übersetzung starten')"
                         :class="$store.ue.aktiv
                             ? 'bg-white/[0.06] text-zinc-100 hover:bg-white/10'
-                            : 'bg-emerald-600 text-white hover:bg-emerald-500'"
+                            : ($store.ue.online
+                                ? 'bg-emerald-600 text-white hover:bg-emerald-500'
+                                : 'bg-zinc-600 text-white hover:bg-zinc-500')"
                         class="min-h-11 w-11 inline-flex items-center justify-center rounded-full transition-colors disabled:opacity-50 disabled:cursor-default">
                     <svg x-show="!$store.ue.aktiv" class="w-4 h-4" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9.5-5.5z"/></svg>
                     <span x-show="$store.ue.aktiv" x-cloak class="w-3 h-3 rounded-sm bg-zinc-300"></span>

@@ -614,5 +614,9 @@
  "„Vermeldungen“ lässt sich nicht umbenennen: daran hängt, dass sie nie exportiert werden": "„Vermeldungen“ lässt sich nicht umbenennen: daran hängt, dass sie nie exportiert werden",
  "„{name}“ löschen?": "„{name}“ löschen?",
  "✓ Bestätigen": "✓ Bestätigen",
- "✓ {typ} übernehmen": "✓ {typ} übernehmen"
+ "✓ {typ} übernehmen": "✓ {typ} übernehmen",
+ "Übersetzer ist online": "Übersetzer ist online",
+ "Übersetzer ist nicht online": "Übersetzer ist nicht online",
+ "Pegel Stream": "Pegel Stream",
+ "Störung": "Störung"
 }

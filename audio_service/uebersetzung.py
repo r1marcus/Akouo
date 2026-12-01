@@ -54,6 +54,9 @@ STILLE_NEUSTART_S = 15.0     # verbunden, aber kein Byte mehr: Verbindung hängt
 SCHREIBEN_HAENGT_S = 5.0     # Sender nimmt nichts mehr ab: neu aufbauen
 AUFPASSER_TAKT_S = 1.0
 STOPP_FRIST_S = 5.0          # so lange darf stoppen() höchstens dauern
+ANKLOPFEN_TAKT_S = 8.0       # vor dem Start: so oft fragen, ob der Übersetzer schon sendet
+ANKLOPFEN_FRIST_S = 3.0      # so lange auf das erste Byte von „ru“ warten
+ANKLOPFEN_NUR_GEFRAGT_S = 30.0   # nur anklopfen, solange jemand den Status ansieht
 MASKE_MIN_LAENGE = 6         # kürzere Werte (Nutzername „mac“) würden jedes Wort zerhacken
 
 # Zustände, wie sie das Dashboard anzeigt. Gründe sind Schlüssel, keine Texte: übersetzt
@@ -120,6 +123,27 @@ def befehle_rueck() -> tuple:
         "-vn", "-ac", "1", "-ar", str(config.sample_rate), "-f", "s16le", "pipe:1",
     ]
     return _srt_befehl(srt_url("read", "ru"), "file://con"), ffmpeg
+
+
+def ru_sendet(frist: float = ANKLOPFEN_FRIST_S) -> bool:
+    """Kommt auf „ru“ etwas an? Eigene kurze Leseverbindung, nur srt-live-transmit."""
+    import select
+    try:
+        prozess = subprocess.Popen(_srt_befehl(srt_url("read", "ru"), "file://con"),
+                                   stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    except OSError:
+        return False
+    try:
+        ende = monotonic() + frist
+        while (rest := ende - monotonic()) > 0:
+            bereit, _, _ = select.select([prozess.stdout], [], [], rest)
+            if not bereit:
+                break
+            return bool(prozess.stdout.read1(SRT_CHUNK))    # b"" = Server hat abgelehnt
+        return False
+    finally:
+        prozess.kill()
+        prozess.wait(timeout=2)
 
 
 def maskiere(text: str) -> str:
@@ -277,6 +301,10 @@ class Uebersetzung:
         self._sperre = threading.Lock()
         self._lauf: Optional[_Lauf] = None
         self._fehler: Optional[str] = None          # Startfehler, z. B. ffmpeg_fehlt
+        # Vor dem Start: sendet der Übersetzer schon Russisch? None = noch nicht geprüft.
+        self._online: Optional[bool] = None
+        self._zuletzt_gefragt = 0.0
+        self._anklopfer: Optional[threading.Thread] = None
 
     @staticmethod
     def eingerichtet() -> bool:
@@ -475,11 +503,44 @@ class Uebersetzung:
                     and jetzt - lauf.letztes_schreiben > SCHREIBEN_HAENGT_S):
                 hin.beenden()
 
+    # ─── Vor dem Start: ist der Übersetzer online? ─────────────────────────
+    #
+    # Der Knopf „Übersetzung starten“ wird erst grün, wenn auf „ru“ etwas ankommt. mediamtx
+    # hat seine API aus; also klopft der Mac selbst kurz an: Lesen von „ru“ — sendet niemand,
+    # beendet der Server die Verbindung nach gut einer Sekunde ohne ein Byte. Nur solange
+    # jemand den Status ansieht und keine Übersetzung läuft (dann weiß der Rückweg es selbst).
+
+    def _anklopfer_sicherstellen(self) -> None:
+        if self._anklopfer is None or not self._anklopfer.is_alive():
+            self._anklopfer = threading.Thread(
+                target=self._anklopfen_schleife, daemon=True, name="uebersetzung-anklopfen")
+            self._anklopfer.start()
+
+    def _anklopfen_schleife(self) -> None:
+        # Endet, wenn niemand mehr fragt; der nächste status() startet sie neu.
+        while monotonic() - self._zuletzt_gefragt < ANKLOPFEN_NUR_GEFRAGT_S:
+            try:
+                if self._lauf is None and eingerichtet():
+                    self._online = ru_sendet()
+            except Exception:       # nie den Thread verlieren; unbekannt ist ehrlicher
+                log.exception("Übersetzung: Anklopfen fehlgeschlagen")
+                self._online = None
+            threading.Event().wait(ANKLOPFEN_TAKT_S)
+
+    def pegel_ru(self) -> float:
+        """RMS des russischen Rückwegs in [0.0, 1.0]; 0, solange nichts ankommt."""
+        lauf = self._lauf
+        if lauf is None or monotonic() - lauf.letzte_daten >= DATEN_FRISCH_S:
+            return 0.0
+        return min(1.0, lauf.pegel)
+
     # ─── Status ────────────────────────────────────────────────────────────
 
     def status(self) -> dict:
         if not eingerichtet():
             return {"status": NICHT_EINGERICHTET, "configured": False}
+        self._zuletzt_gefragt = monotonic()
+        self._anklopfer_sicherstellen()
         lauf = self._lauf
         hin = lauf.hin if lauf else None
         sendet = bool(hin is not None and hin.laeuft() and hin.verbunden.is_set())
@@ -503,6 +564,8 @@ class Uebersetzung:
             "grund": grund,
             "sendet_deutsch": sendet,
             "uebersetzer_verbunden": verbunden,
+            # Läuft die Übersetzung, zählt der Rückweg; davor das Anklopfen (None = unbekannt)
+            "uebersetzer_online": verbunden if lauf is not None else self._online,
             "pegel_ru_db": pegel_db,
             "dante_ausgabe": dante,
             "dante_grund": dante_grund,
