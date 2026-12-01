@@ -1080,6 +1080,43 @@ Abschaltbar mit **Einstellungen → Chorbildschirm → Programm an die Automatik
 Audio-Dienst nicht erreichbar, blättert der Dirigent trotzdem weiter; das Programm kommt mit
 dem nächsten Schritt an.
 
+**Programm aus der Gemeinde-App.** Die Dirigenten (Chor, Orchester, Kinderchor) tragen ihr
+Programm für den nächsten Gottesdienst im Programmplaner der Gemeinde-App ein und
+veröffentlichen es dort. Akouo holt es selbst — einen Stick braucht es dann nicht mehr:
+
+- **Von selbst** beim Öffnen von `/anzeige`, danach alle fünf Minuten, und beim Start einer
+  Aufnahme. Geöffnet wird es nur, wenn am Chorbildschirm noch kein Programm offen ist (oder
+  eines aus der App von einem anderen Tag) — und ohne in die Programmansicht zu springen:
+  F8 zeigt es. Ändert ein Dirigent sein Programm in der App, ersetzt Akouo das offene beim
+  nächsten Nachfragen; der markierte Punkt bleibt auf demselben Lied stehen.
+- **Von Hand**: F8 → **„Programm aus App laden“**. Gibt es an dem Tag mehrere (morgens,
+  abends), öffnet Akouo das, dessen Beginn jetzt am nächsten liegt; alle stehen danach in der
+  Auswahl unter F8, dort kann man das andere wählen.
+- **Was angezeigt wird**: nur die Stücke, die die App für die Anzeige markiert (Chor,
+  Orchester, Kinderchor — keine Gemeindelieder), als Kurztext der Eintrag aus Liedbuch und
+  Nummer wie bisher getippt, sonst der Titel; Enter zeigt den Titel.
+- **Was die Automatik bekommt**: das ganze Programm, auch Predigt, Gedicht oder Gebet, die
+  der Bildschirm nicht zeigt — so bekommen auch diese Aufnahmen Art und Titel. Der Zeiger
+  zählt dabei im ganzen Programm: Steht der Dirigent auf dem zweiten Chorlied, gilt für die
+  Automatik alles davor als gelaufen oder ausgefallen, auch die Predigt dazwischen.
+- **Ohne Internet** zeigt Akouo das zuletzt geholte Programm (es liegt in der Datenbank wie
+  jedes PDF-Programm). Ein Programm, das die App nicht mehr liefert, wird nicht mehr
+  angeboten.
+- **PDF geht vor.** Wird am selben Tag eine PDF vom Stick geöffnet, öffnet Akouo das
+  App-Programm nicht mehr von selbst; ein offenes PDF-Programm wird nie automatisch
+  ersetzt. Von Hand („Programm aus App laden“) lässt sich jederzeit zurückwechseln.
+- **Rückmeldung an die App**: Nach dem Stopp der Aufnahme meldet Akouo der App, welche ihrer
+  Punkte während der Aufnahme am Chorbildschirm markiert waren, mit Uhrzeit (der Punkt, der
+  schon vor dem Start markiert war, zählt ab dem Start). Erneutes Senden ersetzt die Liste,
+  doppelt gezählt wird nichts. Klappt es nicht (App oder Audio-Dienst weg), bleibt die
+  Meldung in der Tabelle `app_rueckmeldungen` und geht beim nächsten Stopp oder Nachfragen
+  des Chorbildschirms noch einmal raus; der Stopp selbst wartet nie darauf.
+
+Voraussetzung sind die Zugangsdaten der Gemeinde-App in `audio_service/.env` (`ONLINE_API_URL`,
+`ONLINE_API_EMAIL`, `ONLINE_API_PASSWORT`, wie für Kalender und Vermeldungen); das Konto
+braucht dort die Berechtigung für die Tontechnik oder die Dirigenten. Nach dem Update einmal
+`DATABASE_URL="$DATABASE_URL" .venv/bin/alembic upgrade head` (Revision 022).
+
 **Mehrere Rechner.** Ist `/anzeige` an mehreren Rechnern offen (zwei Bildschirme, oder ein
 zweiter Rechner zum Tippen), zeigen alle dasselbe: Text, Modus, Uhr, offenes Programm und
 markierter Punkt. Jede Änderung geht an Akouo und von dort sofort an die anderen. Nur die
