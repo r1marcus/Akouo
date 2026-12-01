@@ -30,7 +30,7 @@ _STANDARD = {"morgens", "abends", "morgens 2. Teil", "abends 2. Teil"}
 # Akouos Beitragsarten → die 13 Arten der Gemeinde-App (Church_Tool, origin/main,
 # backend/apps/archive/classification.py, Stand 6. November 2026): predigt, chor,
 # gruppenlied, orchester, instrumental, allgemeingesang, lied, gedicht, zeugnis, gebet,
-# prosa, ansage, sonstiges. Unbekannte Werte lehnt ihr Sammelimport ab.
+# prosa, ansage, sonstiges — seit 1.12. auch kinderstunde (Church_Tool Migration 0019). Unbekannte Werte lehnt ihr Sammelimport ab.
 # Was hier fehlt, wird "sonstiges" und behält seinen Namen im Titel.
 APP_ART = {
     # 1:1 aus der App (classification.py, _AKOUO_MARKERS) — die App ordnet Akouo-Namen
@@ -43,7 +43,7 @@ APP_ART = {
     # Entwürfe zum Prüfen (vermeldungs_suche.py). eintrag() lehnt sie ab.
     # Kennt die App-Tabelle (noch) nicht — hier entscheiden wir, mit ihren Arten:
     "Frauenchor": "chor", "Gebetslied": "chor", "Gemeindegesang": "allgemeingesang",
-    "Kinderlied": "lied", "Kinderstunde": "prosa", "Musikstück": "instrumental", "Gebet": "gebet", "Zeugnis": "zeugnis",
+    "Kinderlied": "lied", "Kinderstunde": "kinderstunde", "Musikstück": "instrumental", "Gebet": "gebet", "Zeugnis": "zeugnis",
 }
 
 # Akouos Gottesdienstart weiß mehr als der Wochentag: eine Gebetsstunde am Samstag ist
