@@ -171,13 +171,22 @@ Grob ein bis zwei Tage bis zum Probelauf, je nachdem, was der Durchstich zeigt.
   - Die Datei ist als Einzeldatei eingehängt. Sie wurde deshalb an Ort und Stelle
     geändert und nicht neu angelegt, und Caddy wurde ohne Unterbrechung neu geladen.
   - Die App antwortet danach unverändert.
-- **Zugänge:** Es gibt zwei Nutzer:
-  - `akouo` darf `de` senden und `ru` lesen.
-  - `uebersetzer` darf `de` lesen und `ru` senden.
+- **Zugänge (seit 9. November 2026 über die Gemeinde-App):**
+  - mediamtx fragt bei jeder Verbindung `http://backend:8000/api/livestream/uebersetzung/auth/`
+    (`authMethod: http`, Church_Tool `apps/livestream/uebersetzung.py`).
+  - Mitglieder der Django-Gruppe **„Übersetzer“** melden sich mit E-Mail und Passwort der
+    App an. Sie dürfen `de` hören und `ru` senden. Gepflegt wird die Gruppe im Django-Admin.
+  - Der Mac meldet sich mit `UEBERSETZUNG_MAC_USER` und `UEBERSETZUNG_MAC_PASS` an. Er
+    darf `de` senden und `ru` lesen.
+  - Den Endpunkt schützt ein gemeinsames Geheimnis (`UEBERSETZUNG_AUTH_SECRET`). Von außen
+    sperrt Caddy ihn zusätzlich mit 404. Das Geheimnis taucht im Zugriffslog von Daphne
+    auf, das nur auf dem Server liegt.
   - Zusätzlich verschlüsselt eine SRT-Passphrase das Senden auf `de` und das Lesen von
     `ru`.
-  - Alle Werte stehen in `audio_service/.env` (`UEBERSETZUNG_*`) und auf dem Server in
-    `/root/uebersetzung/mediamtx.yml`.
+  - Die Werte stehen in `audio_service/.env` (`UEBERSETZUNG_*`), in `/root/Church_Tool/.env`
+    und in `/root/uebersetzung/mediamtx.yml`. Die alte Konfiguration mit festen Nutzern
+    liegt als `mediamtx.yml.bak-internal` daneben.
+  - `ALLOWED_HOSTS` auf dem Server enthält zusätzlich `backend`.
 
 **Getestet:**
 
@@ -204,6 +213,26 @@ mit Mikrofon, siehe unten.
 - Der Server ist laut `nproc` und `free` ein Rechner mit 2 vCPU und 4 GB, nicht der CX32
   aus der Church_Tool-Doku. Für zwei Opus-Spuren reicht das trotzdem.
 
+## Stand 9. November 2026: Übersetzer-Seite live
+
+- **Seite `/uebersetzen` in der Gemeinde-App:** Hören (WHEP auf `de`) und Sprechen (WHIP auf
+  `ru`) auf einer Seite, nur Mikrofon, mit Pegelanzeige, automatischer Neuverbindung und
+  Wake Lock. Angemeldet wird mit dem Access-Token der App.
+  - Die Seite fragt `/api/livestream/uebersetzung/zugang/`, ob der Nutzer Übersetzer ist.
+  - Sie sendet ohne Trickle-ICE: Die Kandidaten gehen mit dem Angebot in einem POST.
+- **Caddy-Fehler behoben:** mediamtx gab Sitzungs-URLs ohne den Präfix `/uebersetzung/`
+  zurück. Die PATCH-Anfragen des Browsers mit den ICE-Kandidaten landeten deshalb bei
+  Next.js, und WebRTC kam aus keinem Browser zustande.
+  - Behoben mit `header_down Location "^/(.*)$" "/uebersetzung/$1"`.
+  - Zusätzlich offen ist ICE über TCP auf 8189.
+- **Vom Handy getestet:** Senden auf `ru` kommt am Mac an (echtes Signal, Spitzen bei
+  −16 dB). Hören hat mit einem Testton auf `de` funktioniert.
+- **Hauptübersetzer** hat ein eigenes Konto in der Gruppe „Übersetzer“.
+- **Noch offen:**
+  - Der Mac-Dienst `uebersetzung.py`, der den Stream-Mix auf `de` legt und `ru` auf Dante
+    ausgibt.
+  - Die Nummer des Dante-Kanals.
+
 ## Entscheidungen (6. November 2026)
 
 1. **Ziel des Russisch:** ein Dante-Kanal. Welcher, steht noch aus
@@ -220,8 +249,9 @@ mit Mikrofon, siehe unten.
 ## Noch offen
 
 - Die Nummer des Dante-Kanals für Russisch.
-- Wer bekommt in der Gemeinde-App das Recht „Übersetzer“: eine Gruppe oder ein Recht am
-  Nutzer? Vorschlag: eine Gruppe „Übersetzer“.
+- ~~Wer bekommt das Recht „Übersetzer“?~~ Erledigt: die Django-Gruppe „Übersetzer“, eine
+  interne Berechtigung und keine sichtbare Gemeindegruppe.
+- Der Browser-Test mit Mikrofon über WebRTC (UDP 8189).
 
 ## Risiken
 
