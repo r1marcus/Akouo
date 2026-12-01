@@ -618,5 +618,10 @@
  "Übersetzer ist online": "Interpreter is online",
  "Übersetzer ist nicht online": "Interpreter is not online",
  "Pegel Stream": "Stream level",
- "Störung": "Fault"
+ "Störung": "Fault",
+ "Programm aus App laden": "Load programme from app",
+ "Programm wird geladen …": "Loading programme …",
+ "Kein Programm in der App": "No programme in the app",
+ "Gemeinde-App nicht erreichbar – gespeicherter Stand": "Church app unreachable – saved version",
+ "Ungültiges Datum": "Invalid date"
 }

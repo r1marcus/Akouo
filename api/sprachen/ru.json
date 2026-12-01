@@ -618,5 +618,10 @@
  "Übersetzer ist online": "Переводчик в сети",
  "Übersetzer ist nicht online": "Переводчик не в сети",
  "Pegel Stream": "Уровень трансляции",
- "Störung": "Сбой"
+ "Störung": "Сбой",
+ "Programm aus App laden": "Загрузить программу из приложения",
+ "Programm wird geladen …": "Программа загружается …",
+ "Kein Programm in der App": "В приложении нет программы",
+ "Gemeinde-App nicht erreichbar – gespeicherter Stand": "Приложение общины недоступно – сохранённая версия",
+ "Ungültiges Datum": "Неверная дата"
 }

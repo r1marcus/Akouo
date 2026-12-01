@@ -22,6 +22,7 @@ from models import (RecordingSession, Marker, ServiceTypeTemplate, ChecklistInst
                     MarkerLuecke, SegmentExport, SegmentInsight)
 from service_types import ensure_checklist_for_service
 import typen
+from routers import anzeige
 from routers.segments import refine_session
 from routers.settings import AUTO_REFINE_KEY, get_flag
 from sprache import uebersetze
@@ -95,6 +96,10 @@ async def start_session(req: StartSessionRequest, db: AsyncSession = Depends(get
                 track_sequence = []
         # SVC-04: Checkliste aktivieren — nur wenn nicht schon heute aktiv (sonst wären Haken weg)
         await ensure_checklist_for_service(db, req.service_type)
+
+    # Programm des Tages aus der Gemeinde-App holen und der Automatik geben — im
+    # Hintergrund, der Start wartet nicht auf das Internet.
+    anzeige.im_hintergrund(anzeige.bei_aufnahmestart())
 
     return {
         "id": session_row.id,
@@ -344,6 +349,8 @@ async def stop_session(db: AsyncSession = Depends(get_db)):
         # den Schnittkanten, damit die Suche schon die korrigierten Grenzen sieht.
         if vermeldungs_suche.AUTOMATISCH:
             vermeldungs_suche.im_hintergrund(active.id)
+        # Der App melden, welche Punkte ihres Programms auf dem Chorbildschirm standen.
+        anzeige.im_hintergrund(anzeige.nach_aufnahme(active.id))
     return data
 
 

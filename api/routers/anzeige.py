@@ -16,6 +16,7 @@ import hashlib
 import json
 import logging
 import os
+from datetime import date, datetime, timezone
 from typing import Any, Optional
 
 import httpx
@@ -26,11 +27,12 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import app_programm
 import chor_programm
 import einstellungen
 import typen
 from database import AsyncSessionLocal, get_db
-from models import AnzeigeVerlauf, ChorProgramm
+from models import AnzeigeVerlauf, AnzeigeZeiger, AppRueckmeldung, ChorProgramm, RecordingSession
 from sprache import uebersetze
 from vorlagen import templates
 
@@ -176,7 +178,9 @@ async def ereignisse(request: Request) -> StreamingResponse:
 
 
 def _kurz(p: ChorProgramm) -> dict:
-    return {"id": p.id, "name": p.name, "am": p.am.isoformat() if p.am else None}
+    return {"id": p.id, "name": p.name, "am": p.am.isoformat() if p.am else None,
+            "herkunft": p.herkunft or "pdf", "datum": p.datum.isoformat() if p.datum else None,
+            "zeit": p.zeit, "app_id": p.app_id, "geaendert": p.app_geaendert}
 
 
 def _voll(p: ChorProgramm) -> dict:
@@ -226,31 +230,288 @@ class Zeiger(BaseModel):
     index: Optional[int] = None
 
 
+def vorgabe(p: ChorProgramm, index: Optional[int]) -> dict:
+    """Was der Audio-Dienst als Programm des Dirigenten bekommt.
+
+    PDF: die angezeigten Punkte, Zeiger = Bildschirm-Index. App: das ganze Programm, Zeiger
+    = Stelle im ganzen Programm (siehe api/app_programm.py)."""
+    punkte = json.loads(p.punkte or "[]")
+    if (p.herkunft or "pdf") == "app":
+        return {"kennung": app_programm.kennung(p.app_id, p.app_geaendert),
+                "eintraege": json.loads(p.ablauf or "[]"),
+                "zeiger": app_programm.zeiger_im_ablauf(punkte, index)}
+    return {"kennung": f"chor-{p.id}", "eintraege": chor_programm.erwartungen(punkte), "zeiger": index}
+
+
+async def vorgabe_senden(p: ChorProgramm, index: Optional[int]) -> bool:
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            r = await client.post(f"{AUDIO_SERVICE_URL}/api/session/programm-vorgabe",
+                                  json=vorgabe(p, index))
+        return r.status_code == 200
+    except httpx.HTTPError as fehler:
+        _log.info("Programm des Dirigenten nicht an den Audio-Dienst: %s", type(fehler).__name__)
+        return False
+
+
 @router.post("/api/anzeige/zeiger")
 async def zeiger(z: Zeiger, db: AsyncSession = Depends(get_db)) -> dict:
     """Der Dirigent hat ein Programm geöffnet oder darin geblättert.
 
     Schickt das ganze Programm jedes Mal mit: Der Audio-Dienst hält es nur im Speicher,
     und nach einem Neustart soll es mit dem nächsten Schritt wieder da sein, ohne dass
-    jemand etwas tun muss."""
-    werte = await einstellungen.alle_lesen(db)
-    if not werte["anzeige_programm_automatik"]:
-        return {"automatik": False}
+    jemand etwas tun muss.
+
+    Jeder Schritt wird außerdem mit Uhrzeit festgehalten — daraus entsteht nach dem
+    Gottesdienst die Rückmeldung an die App, was wirklich dran war."""
     p = await db.get(ChorProgramm, z.programm_id)
     if p is None:
         raise HTTPException(status_code=404, detail=uebersetze("Programm nicht gefunden"))
-    nutzlast = {
-        "kennung": f"chor-{p.id}",
-        "eintraege": chor_programm.erwartungen(json.loads(p.punkte or "[]")),
-        "zeiger": z.index,
-    }
-    try:
-        async with httpx.AsyncClient(timeout=3.0) as client:
-            r = await client.post(f"{AUDIO_SERVICE_URL}/api/session/programm-vorgabe", json=nutzlast)
-        return {"automatik": r.status_code == 200}
-    except httpx.HTTPError as fehler:
-        _log.info("Programm des Dirigenten nicht an den Audio-Dienst: %s", type(fehler).__name__)
+    if z.index is not None:
+        aus_app = (p.herkunft or "pdf") == "app"
+        db.add(AnzeigeZeiger(
+            programm_id=p.id, index=z.index, am=datetime.now(),
+            app_programm_id=p.app_id if aus_app else None,
+            punkt_id=app_programm.punkt_id(json.loads(p.punkte or "[]"), z.index) if aus_app else None))
+        await db.commit()
+    werte = await einstellungen.alle_lesen(db)
+    if not werte["anzeige_programm_automatik"]:
         return {"automatik": False}
+    return {"automatik": await vorgabe_senden(p, z.index)}
+
+
+# ─── Programme aus der Gemeinde-App ──────────────────────────────────────────
+# Abgeholt wird beim Öffnen des Chorbildschirms, alle fünf Minuten danach, beim Start
+# einer Aufnahme und auf Wunsch aus der Programmauswahl (F8). Jedes App-Programm liegt als
+# eine Zeile in chor_programme — das ist zugleich der Zwischenspeicher ohne Internet.
+
+APP_AUTOMATISCH = os.environ.get("APP_PROGRAMM_AUTO", "1") != "0"
+RUECKMELDUNG_MAX_VERSUCHE = 20
+_aufgaben: set = set()
+
+
+async def _app_programme_holen(datum: date) -> Optional[list]:
+    """Die veröffentlichten Programme des Tages — oder None ohne App (offline, nicht eingerichtet)."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.get(f"{AUDIO_SERVICE_URL}/api/online/programme",
+                                 params={"datum": datum.isoformat()})
+        if r.status_code != 200:
+            _log.info("Programme aus der App: Audio-Dienst antwortet %s", r.status_code)
+            return None
+        programme = r.json().get("programme")
+        return programme if isinstance(programme, list) else None
+    except (httpx.HTTPError, ValueError) as fehler:
+        _log.info("Programme aus der App nicht erreichbar: %s", type(fehler).__name__)
+        return None
+
+
+async def _app_speichern(db: AsyncSession, roh: dict) -> tuple[ChorProgramm, bool]:
+    """Ein App-Programm übernehmen. Gibt (Zeile, geändert) zurück; unverändert wird nichts geschrieben."""
+    app_id = int(roh["id"])
+    q = await db.execute(select(ChorProgramm).where(ChorProgramm.herkunft == "app",
+                                                    ChorProgramm.app_id == app_id))
+    p = q.scalars().first()
+    geaendert = str(roh.get("geaendert") or "")
+    if p is not None and p.app_geaendert == geaendert:
+        return p, False
+    arten = typen.aktuell.beitragsarten
+    try:
+        tag = date.fromisoformat(str(roh.get("datum") or ""))
+    except ValueError:
+        tag = None
+    werte = {
+        "name": app_programm.name(roh),
+        "punkte": json.dumps(app_programm.anzeige_punkte(roh, arten), ensure_ascii=False),
+        "ablauf": json.dumps(app_programm.ablauf(roh, arten), ensure_ascii=False),
+        "app_geaendert": geaendert, "datum": tag, "zeit": str(roh.get("zeit") or "")[:5] or None,
+    }
+    if p is None:
+        p = ChorProgramm(herkunft="app", app_id=app_id, **werte)
+        db.add(p)
+    else:
+        for k, v in werte.items():
+            setattr(p, k, v)
+    await db.commit()
+    await db.refresh(p)
+    return p, True
+
+
+def _lokaler_tag(am: Optional[datetime]) -> Optional[date]:
+    """`am` steht von SQLite in UTC da (CURRENT_TIMESTAMP)."""
+    return am.replace(tzinfo=timezone.utc).astimezone().date() if am else None
+
+
+async def _pdf_am_tag(db: AsyncSession, tag: date) -> Optional[ChorProgramm]:
+    """Eine PDF, die an diesem Tag von Hand geöffnet wurde — sie geht dem App-Programm vor."""
+    q = await db.execute(select(ChorProgramm).where(ChorProgramm.herkunft != "app")
+                         .order_by(ChorProgramm.am.desc()).limit(LISTE_MAX))
+    return next((p for p in q.scalars() if _lokaler_tag(p.am) == tag), None)
+
+
+async def aus_app_laden(db: AsyncSession, tag: date, jetzt: Optional[datetime] = None) -> dict:
+    """Holen, speichern, eins auswählen. Ohne Internet: was vom letzten Mal gespeichert ist."""
+    jetzt = jetzt or datetime.now()
+    roh = await _app_programme_holen(tag)
+    geaendert = False
+    if roh is not None:
+        for eintrag in roh:
+            if isinstance(eintrag, dict) and eintrag.get("id") is not None and eintrag.get("datum") == tag.isoformat():
+                _, neu = await _app_speichern(db, eintrag)
+                geaendert = geaendert or neu
+    q = await db.execute(select(ChorProgramm).where(ChorProgramm.herkunft == "app",
+                                                    ChorProgramm.datum == tag))
+    am_tag = list(q.scalars())
+    if roh is not None:
+        # Was die App nicht mehr liefert, ist zurückgezogen — nicht mehr anbieten
+        noch_da = {int(e["id"]) for e in roh if isinstance(e, dict) and e.get("id") is not None}
+        am_tag = [p for p in am_tag if p.app_id in noch_da]
+    gewaehlt_roh = app_programm.waehlen([{"id": p.id, "zeit": p.zeit} for p in am_tag], jetzt)
+    gewaehlt = next((p for p in am_tag if gewaehlt_roh and p.id == gewaehlt_roh["id"]), None)
+    pdf = await _pdf_am_tag(db, tag)
+    return {
+        "programm": _voll(gewaehlt) if gewaehlt else None,
+        "programme": [_kurz(p) for p in am_tag],
+        "offline": roh is None,
+        "geaendert": geaendert,
+        # Von Hand geöffnete PDF desselben Tages gewinnt: nicht von selbst umschalten
+        "oeffnen": gewaehlt is not None and pdf is None,
+        "vorrang": "pdf" if pdf is not None else None,
+    }
+
+
+@router.post("/api/anzeige/programme/aus-app")
+async def programme_aus_app(datum: Optional[str] = None, auto: bool = False,
+                            db: AsyncSession = Depends(get_db)) -> dict:
+    """Programm aus der App laden — von Hand aus der Programmauswahl oder von selbst (auto)."""
+    try:
+        tag = date.fromisoformat(datum) if datum else date.today()
+    except ValueError:
+        raise HTTPException(status_code=422, detail=uebersetze("Ungültiges Datum"))
+    ergebnis = await aus_app_laden(db, tag)
+    if auto:
+        im_hintergrund(rueckmeldungen_senden_neu())        # Ausgang nachholen
+    return ergebnis
+
+
+def im_hintergrund(koro) -> None:
+    if not APP_AUTOMATISCH:
+        koro.close()
+        return
+    aufgabe = asyncio.get_running_loop().create_task(koro)
+    _aufgaben.add(aufgabe)          # sonst räumt der Garbage Collector sie ab
+    aufgabe.add_done_callback(_aufgaben.discard)
+
+
+async def bei_aufnahmestart() -> None:
+    """Aufnahme gestartet: App-Programm des Tages holen und der Automatik das Programm geben.
+
+    Steht am Chorbildschirm ein Programm offen, bekommt sie genau das (der Audio-Dienst
+    kann es seit einem Neustart vergessen haben). Sonst das App-Programm des Tages, ohne
+    Zeiger — die Aufnahmen bekommen dann Art und Titel, auch wenn niemand blättert."""
+    try:
+        async with AsyncSessionLocal() as db:
+            ergebnis = await aus_app_laden(db, date.today())
+            if not (await einstellungen.alle_lesen(db))["anzeige_programm_automatik"]:
+                return
+            stand = bildschirm.stand or {}
+            offen = stand.get("programm") if isinstance(stand.get("programm"), dict) else None
+            if offen and offen.get("id") is not None:
+                p = await db.get(ChorProgramm, int(offen["id"]))
+                if p is not None:
+                    await vorgabe_senden(p, stand.get("index") if isinstance(stand.get("index"), int) else None)
+                    return
+            if ergebnis["oeffnen"]:
+                p = await db.get(ChorProgramm, ergebnis["programm"]["id"])
+                if p is not None:
+                    await vorgabe_senden(p, None)
+    except (SQLAlchemyError, ValueError, TypeError) as fehler:
+        _log.warning("Programm aus der App beim Start: %s", type(fehler).__name__)
+
+
+# ─── Rückmeldung an die App: was war wirklich dran ───────────────────────────
+
+async def rueckmeldung_vorbereiten(db: AsyncSession, session_id: int) -> int:
+    """Nach dem Stopp: je App-Programm des Tages die gezeigten Punkte in den Ausgang legen.
+
+    Erneut aufgerufen ersetzt es die Liste (wie die App je `quelle`). Gibt die Zahl der
+    Programme zurück, für die es etwas zu melden gibt."""
+    s = await db.get(RecordingSession, session_id)
+    if s is None or s.started_at is None:
+        return 0
+    beginn, ende = s.started_at, s.stopped_at or datetime.now()
+    q = await db.execute(select(AnzeigeZeiger).where(AnzeigeZeiger.am <= ende)
+                         .order_by(AnzeigeZeiger.am, AnzeigeZeiger.id))
+    ereignisse = [(z.am, z.app_programm_id, z.punkt_id) for z in q.scalars()]
+    gespielt = app_programm.gespielt(ereignisse, beginn, ende)
+    if not gespielt:
+        return 0
+    # Nur Programme dieses Tages — ein vergessenes von letzter Woche bekommt nichts
+    q = await db.execute(select(ChorProgramm).where(ChorProgramm.herkunft == "app",
+                                                    ChorProgramm.app_id.in_(list(gespielt))))
+    vom_tag = {p.app_id for p in q.scalars() if p.datum in (None, beginn.date(), ende.date())}
+    quelle = app_programm.quelle(session_id, beginn)
+    zahl = 0
+    for app_id, punkte in gespielt.items():
+        if app_id not in vom_tag:
+            continue
+        nutzlast = json.dumps({"quelle": quelle, "punkte": punkte}, ensure_ascii=False)
+        q = await db.execute(select(AppRueckmeldung).where(AppRueckmeldung.session_id == session_id,
+                                                           AppRueckmeldung.app_programm_id == app_id))
+        r = q.scalars().first()
+        if r is None:
+            db.add(AppRueckmeldung(session_id=session_id, app_programm_id=app_id, nutzlast=nutzlast,
+                                   status="offen", versuche=0))
+        elif r.nutzlast != nutzlast or r.status == "abgelehnt":
+            r.nutzlast, r.status, r.versuche, r.fehler = nutzlast, "offen", 0, None
+        zahl += 1
+    await db.commit()
+    return zahl
+
+
+async def rueckmeldungen_senden(db: AsyncSession) -> int:
+    """Den Ausgang abarbeiten. Ein Fehler bleibt im Ausgang stehen, bis der nächste Versuch klappt."""
+    q = await db.execute(select(AppRueckmeldung).where(AppRueckmeldung.status == "offen",
+                                                       AppRueckmeldung.versuche < RUECKMELDUNG_MAX_VERSUCHE))
+    gesendet = 0
+    for r in q.scalars().all():
+        r.versuche += 1
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                antwort = await client.post(
+                    f"{AUDIO_SERVICE_URL}/api/online/programme/{r.app_programm_id}/gespielt",
+                    json=json.loads(r.nutzlast))
+            if antwort.status_code == 200:
+                r.status, r.fehler, r.gesendet_am = "gesendet", None, datetime.now()
+                gesendet += 1
+            elif antwort.status_code == 422:
+                r.status, r.fehler = "abgelehnt", f"HTTP {antwort.status_code}"
+            else:
+                r.fehler = f"HTTP {antwort.status_code}"
+        except httpx.HTTPError as fehler:
+            r.fehler = type(fehler).__name__
+        await db.commit()
+        if r.status != "gesendet":
+            _log.info("Rückmeldung an die App (Programm %s): %s", r.app_programm_id, r.fehler)
+    return gesendet
+
+
+async def rueckmeldungen_senden_neu() -> None:
+    try:
+        async with AsyncSessionLocal() as db:
+            await rueckmeldungen_senden(db)
+    except SQLAlchemyError as fehler:
+        _log.warning("Rückmeldung an die App: %s", type(fehler).__name__)
+
+
+async def nach_aufnahme(session_id: int) -> None:
+    """Hook für den Stopp — darf nie etwas am Stopp scheitern lassen."""
+    try:
+        async with AsyncSessionLocal() as db:
+            if await rueckmeldung_vorbereiten(db, session_id):
+                await rueckmeldungen_senden(db)
+    except (SQLAlchemyError, ValueError, TypeError) as fehler:
+        _log.warning("Rückmeldung an die App nach der Aufnahme: %s", type(fehler).__name__)
 
 
 class Verlauf(BaseModel):

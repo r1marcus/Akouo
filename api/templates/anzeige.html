@@ -156,10 +156,10 @@ function chorbildschirm() {
         jetzt: new Date(),
         meldung: '',
         // Programmauswahl
-        auswahl: [],             // [{id, name}] — id null heißt: PDF vom Stick öffnen
+        auswahl: [],             // [{id, name}] — id null: PDF vom Stick, 'app': aus der Gemeinde-App
         auswahlIndex: 0,
         // offenes Programm
-        programm: null,          // {id, name, punkte}
+        programm: null,          // {id, name, punkte, herkunft, datum, geaendert}
         index: 0,
         voll: {},                // Index -> Volltext statt Kurztext
         oben: 0,
@@ -199,6 +199,9 @@ function chorbildschirm() {
                 }
             });
             this.verbinden();
+            // Programm aus der Gemeinde-App: gleich beim Öffnen und danach alle fünf Minuten.
+            setTimeout(() => this.ausApp(true), 3000);
+            setInterval(() => this.ausApp(true), 5 * 60 * 1000);
         },
 
         // ── Gemeinsamer Stand ───────────────────────────────────────────────
@@ -525,7 +528,8 @@ function chorbildschirm() {
                 this.rollen();
                 return;
             }
-            this.auswahl = [{id: null, name: tr('PDF vom Stick öffnen …')}];
+            this.auswahl = [{id: null, name: tr('PDF vom Stick öffnen …')},
+                            {id: 'app', name: tr('Programm aus App laden')}];
             this.auswahlIndex = 0;
             this.oben = 0;
             this.ansicht = 'auswahl';
@@ -535,7 +539,7 @@ function chorbildschirm() {
                 if (!r.ok) throw new Error();
                 const liste = await r.json();
                 this.auswahl = this.auswahl.concat(liste);
-                this.auswahlIndex = Math.min(1, this.auswahl.length - 1);
+                this.auswahlIndex = Math.min(2, this.auswahl.length - 1);
             } catch (e) {
                 this.melden(tr('Akouo nicht erreichbar'));
             }
@@ -548,6 +552,10 @@ function chorbildschirm() {
             if (gewaehlt.id === null) {
                 this.$refs.datei.value = '';
                 this.$refs.datei.click();
+                return;
+            }
+            if (gewaehlt.id === 'app') {
+                this.ausApp(false);
                 return;
             }
             try {
@@ -579,12 +587,14 @@ function chorbildschirm() {
             }
         },
 
-        programmZeigen(p) {
-            this.programm = {id: p.id, name: p.name, punkte: p.punkte};
+        programmZeigen(p, leise) {
+            this.programm = {id: p.id, name: p.name, punkte: p.punkte, herkunft: p.herkunft || 'pdf',
+                             datum: p.datum || null, geaendert: p.geaendert || null};
             this.index = 0;
             this.voll = {};
             this.oben = 0;
-            this.ansicht = 'programm';
+            // Von selbst geladen: nicht mitten ins Tippen springen — F8 zeigt es.
+            if (!leise) this.ansicht = 'programm';
             this.rollen();
             this.sichern();
             this.zeigerMelden();
@@ -602,6 +612,67 @@ function chorbildschirm() {
                 this.sichern();
                 this.zeigerMelden();
             }
+        },
+
+        // Programm aus der Gemeinde-App. Von Hand (F8 → „Programm aus App laden“): das
+        // Programm des Tages öffnen, bei mehreren das zeitlich nächste — die anderen stehen
+        // danach in der Auswahl. Von selbst (auto): nur öffnen, wenn nichts offen ist oder
+        // ein App-Programm eines anderen Tages; eine geöffnete PDF bleibt (Vorrang von Hand).
+        // Hat sich das offene Programm in der App geändert, wird es ersetzt und der
+        // Dirigent bleibt auf seinem Punkt.
+        async ausApp(auto) {
+            if (!auto) this.melden(tr('Programm wird geladen …'));
+            let daten;
+            try {
+                const r = await fetch('/api/anzeige/programme/aus-app' + (auto ? '?auto=true' : ''), {method: 'POST'});
+                if (!r.ok) throw new Error();
+                daten = await r.json();
+            } catch (e) {
+                if (!auto) this.melden(tr('Akouo nicht erreichbar'));
+                return;
+            }
+            const neu = daten.programm;
+            const offen = this.programm;
+            if (offen && offen.herkunft === 'app') {
+                // Ein offenes Programm von heute frisch halten, auch wenn ein anderes gewählt
+                // würde (morgens offen, abends näher) — umgeschaltet wird nur von Hand.
+                const frisch = neu && neu.id === offen.id ? neu
+                    : (daten.programme || []).some(p => p.id === offen.id) ? await this.programmHolen(offen.id) : null;
+                if (frisch) {
+                    if (frisch.geaendert !== offen.geaendert) this.programmErsetzen(frisch);
+                    if (auto) return;
+                }
+            }
+            if (!neu) {
+                if (!auto) this.melden(daten.offline ? tr('Gemeinde-App nicht erreichbar') : tr('Kein Programm in der App'));
+                return;
+            }
+            if (auto) {
+                const fremd = offen && offen.herkunft === 'app' && offen.datum !== neu.datum;
+                if (daten.oeffnen && (!offen || fremd)) this.programmZeigen(neu, true);
+                return;
+            }
+            if (!offen || offen.id !== neu.id) this.programmZeigen(neu);
+            else { this.ansicht = 'programm'; this.rollen(); }
+            this.melden(daten.offline ? tr('Gemeinde-App nicht erreichbar – gespeicherter Stand') : '');
+        },
+        async programmHolen(id) {
+            try {
+                const r = await fetch(`/api/anzeige/programme/${id}`);
+                return r.ok ? await r.json() : null;
+            } catch (e) { return null; }
+        },
+        programmErsetzen(p) {
+            const alt = this.programm.punkte[this.index];
+            let index = alt ? p.punkte.findIndex(x => x.id === alt.id) : -1;
+            if (index < 0) index = Math.max(0, Math.min(this.index, p.punkte.length - 1));
+            const gleich = index === this.index;
+            this.programm = {...this.programm, name: p.name, punkte: p.punkte, geaendert: p.geaendert || null};
+            this.index = index;
+            if (!gleich) this.voll = {};
+            if (this.ansicht === 'programm') this.rollen();
+            this.sichern();
+            this.zeigerMelden();
         },
 
         // Der Akouo-Automatik sagen, wo der Dirigent steht. Kurz gesammelt, damit

@@ -1,6 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
-from sqlalchemy import Boolean, ForeignKey, Integer, String, DateTime, Float as sa_Float, func
+from sqlalchemy import (Boolean, Date, ForeignKey, Integer, String, DateTime, Float as sa_Float, func,
+                        UniqueConstraint)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -388,6 +389,17 @@ class ChorProgramm(Base):
     punkte: Mapped[str] = mapped_column(String, nullable=False, default="[]")
     klammern: Mapped[str] = mapped_column(String, nullable=False, default="( )")
     am: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False)
+    # Woher es kommt: "pdf" (vom Stick) oder "app" (Programmplaner der Gemeinde-App). Ein
+    # App-Programm ist zugleich der Zwischenspeicher für den Fall ohne Internet — je
+    # Programm der App genau eine Zeile, die bei jeder Änderung dort überschrieben wird.
+    herkunft: Mapped[str] = mapped_column(String, nullable=False, default="pdf", server_default="pdf")
+    app_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True, index=True)
+    app_geaendert: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    datum: Mapped[Optional[date]] = mapped_column(Date, nullable=True)       # Gottesdiensttag
+    zeit: Mapped[Optional[str]] = mapped_column(String, nullable=True)       # "10:00"
+    # Das ganze Programm für die Automatik (JSON: typ, titel, index) — auch die Punkte, die
+    # der Chorbildschirm nicht zeigt (Predigt, Gedicht …). Nur bei App-Programmen.
+    ablauf: Mapped[Optional[str]] = mapped_column(String, nullable=True)
 
 
 class AnzeigeVerlauf(Base):
@@ -402,3 +414,39 @@ class AnzeigeVerlauf(Base):
     modus: Mapped[str] = mapped_column(String, nullable=False)
     text: Mapped[str] = mapped_column(String, nullable=False)
     am: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), nullable=False, index=True)
+
+
+class AnzeigeZeiger(Base):
+    """Jeder Schritt des Dirigenten in einem Programm aus der App, mit Uhrzeit.
+
+    Daraus entsteht nach dem Gottesdienst die Rückmeldung an die App, welche Punkte
+    wirklich dran waren. `am` ist Ortszeit wie RecordingSession.started_at — damit lässt
+    es sich direkt gegen Beginn und Ende der Aufnahme legen."""
+    __tablename__ = "anzeige_zeiger"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    programm_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    index: Mapped[int] = mapped_column(Integer, nullable=False)
+    app_programm_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    punkt_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    am: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False, index=True)
+
+
+class AppRueckmeldung(Base):
+    """Ausgang der Rückmeldungen an die App: je Aufnahme und App-Programm eine Zeile.
+
+    Erst speichern, dann senden — ist die App oder der Audio-Dienst gerade nicht da, geht
+    es beim nächsten Anlass noch einmal raus (nächster Stopp, nächstes Nachfragen des
+    Chorbildschirms). status: offen | gesendet | abgelehnt (die App sagt 400 — ein
+    weiterer Versuch ändert daran nichts)."""
+    __tablename__ = "app_rueckmeldungen"
+    __table_args__ = (UniqueConstraint("session_id", "app_programm_id"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    app_programm_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    nutzlast: Mapped[str] = mapped_column(String, nullable=False)
+    status: Mapped[str] = mapped_column(String, nullable=False, default="offen")
+    versuche: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    fehler: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    gesendet_am: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)

@@ -33,6 +33,7 @@ from telefon import TelefonAdapter
 import uebersetzung as uebersetzung_modul
 from uebersetzung import Uebersetzung
 import online as online_modul
+import app_programm as app_programm_modul
 import dienst
 import vermeldungen as vermeldungen_modul
 from config import config, export_dir
@@ -1067,6 +1068,33 @@ async def kalender_heute(datum: str):
         return {"termine": await asyncio.to_thread(los)}
     except (httpx.HTTPError, RuntimeError) as e:
         raise HTTPException(status_code=502, detail=f"Gemeinde-App: {e}"[:200])
+
+
+@app.get("/api/online/programme")
+async def programme_aus_app(datum: Optional[str] = None):
+    """Die veröffentlichten Programme der Dirigenten für einen Tag — für den Chorbildschirm."""
+    if not online_modul.app_eingerichtet():
+        raise HTTPException(status_code=409, detail="Gemeinde-App nicht eingerichtet")
+    try:
+        return {"programme": await asyncio.to_thread(app_programm_modul.programme_holen, datum)}
+    except (httpx.HTTPError, RuntimeError, ValueError) as e:
+        log.info("Programme aus der Gemeinde-App: %s", type(e).__name__)
+        raise HTTPException(status_code=502, detail=f"Gemeinde-App: {type(e).__name__}")
+
+
+@app.post("/api/online/programme/{programm_id}/gespielt")
+async def programm_gespielt(programm_id: int, nutzlast: dict):
+    """Nach dem Gottesdienst: welche Punkte wirklich auf dem Chorbildschirm standen."""
+    if not online_modul.app_eingerichtet():
+        raise HTTPException(status_code=409, detail="Gemeinde-App nicht eingerichtet")
+    try:
+        return await asyncio.to_thread(app_programm_modul.gespielt_melden, programm_id, nutzlast)
+    except httpx.HTTPStatusError as e:
+        # 400 = unbekannte Punkt-IDs: das wird auch beim nächsten Versuch nichts
+        raise HTTPException(status_code=422 if e.response.status_code == 400 else 502,
+                            detail=f"Gemeinde-App: {e.response.status_code}")
+    except (httpx.HTTPError, RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=502, detail=f"Gemeinde-App: {type(e).__name__}")
 
 
 @contextlib.contextmanager
