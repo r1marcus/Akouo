@@ -325,8 +325,17 @@ Zusammenfassung, Bibelstellen), falls sie vorher gelaufen ist. Neu transkribiert
 | Ablage | `archive/JJJJ/MM/TT/<slot>/Track-NN_-_Typ.mp3` und `.vtt` daneben — dieselben Schlüssel wie beim Nachtrag von Hand, ein Gottesdienst steht nie doppelt in der App |
 | Eintrag | über den Sammelimport der App; ein zweites Online-Stellen ergänzt nur |
 | Titel in der App | `Predigt: <Thema>`, ohne KI-Auswertung `Chorlied · Track 07` |
-| Wer mitgeht | wie beim CopyCenter nur `Gottesdienste/` |
+| Wer mitgeht | wie beim CopyCenter nur `Gottesdienste/` — und die Gottesdienstart *Tontechnik und Dirigenten* |
 | Status | eine eigene Zeile *Gemeinde-App* unter der NAS-Zeile jedes Tracks |
+
+**Nur für Tontechnik und Dirigenten.** Proben und Mitschnitte, die nicht die ganze Gemeinde
+hören soll, bekommen oben im Kopf statt *Sonstiges* die Gottesdienstart *Tontechnik und
+Dirigenten*. Auf dem NAS liegen sie wie Sonstiges unter `Sonstige Aufnahmen/`, ins CopyCenter
+gehen sie nicht. In der App stehen sie als eigener Termin (`archive/…/tontechnik-dirigenten/`)
+mit dem Schild *Nur Tontechnik & Dirigenten*: Admins und die Gruppen `tontechnik` und
+`dirigenten` sehen sie, alle anderen nirgends — nicht im Archiv, im Kalender, in der Suche oder
+beim Download. Öffentlich schalten lässt sich so ein Termin nicht. Ein eingetragenes Thema wird
+der Titel („Chorprobe Weihnachten — Mittwoch, 02.12.2026“).
 
 - Online geht unabhängig vom NAS: Ist das NAS weg, steht der Track trotzdem in der App.
 - Überschrieben wird in der App nur, was von hier schon einmal hochgeladen wurde.

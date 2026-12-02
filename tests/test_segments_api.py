@@ -551,6 +551,17 @@ def test_nas_folder_sonstiges_eigener_bereich():
         "Sonstige Aufnahmen/2026/2026-02-03"
 
 
+@pytest.mark.asyncio
+async def test_nas_folder_team_wie_sonstiges(db_session):
+    """Proben für Tontechnik und Dirigenten liegen wie Sonstiges — nie unter Gottesdienste/,
+    sonst gingen sie ins CopyCenter, und das ist für alle."""
+    from routers.segments import _nas_folder
+
+    ordner = await _nas_folder(_Sess("Tontechnik und Dirigenten"), datetime(2026, 12, 2, 19, 0),
+                               db_session)
+    assert ordner == "Sonstige Aufnahmen/2026/2026-12-02"
+
+
 # ─── Tests: fortlaufende Nummer auf dem NAS ────────────────────────────────
 
 async def _gottesdienst_mit_luecken(db):
@@ -985,6 +996,30 @@ def test_online_eintrag_wie_im_importskript_der_gemeinde_app():
     assert set(online.APP_ART.values()) <= erlaubt      # sonst lehnt der Sammelimport ab
     assert online.eintrag("Hochzeiten/2026/2026-06-06 A & B", "Track-01 - Predigt.mp3",
                           "Predigt", 1, None) is None
+
+
+def test_online_nur_fuer_tontechnik_und_dirigenten():
+    """Proben gehen online, aber nur für das Team: Event „andere" mit visibility=team
+    (Church_Tool Migration 0020). Eigener Slot, damit sie nie an einen Gottesdienst
+    desselben Tages gehängt werden. Ohne die Art bleibt Sonstiges offline."""
+    import online
+
+    ordner = "Sonstige Aufnahmen/2026/2026-12-02"
+    e = online.eintrag(ordner, "Track-01 - Chorlied.mp3", "Chorlied", 1, None,
+                       gottesdienstart=online.NUR_TEAM)
+    assert e["event"] == {"date": "2026-12-02",
+                          "title": "Tontechnik und Dirigenten — Mittwoch, 02.12.2026",
+                          "event_type": "andere", "type_label": "Tontechnik und Dirigenten",
+                          "visibility": "team", "slot": "tontechnik-dirigenten"}
+    assert e["recording"]["file_key"] == \
+        "archive/2026/12/02/tontechnik-dirigenten/Track-01_-_Chorlied.mp3"
+    mit_thema = online.eintrag(ordner, "Track-01 - Chorlied.mp3", "Chorlied", 1, None,
+                               gottesdienstart=online.NUR_TEAM, thema="Chorprobe Weihnachten")
+    assert mit_thema["event"]["title"] == "Chorprobe Weihnachten — Mittwoch, 02.12.2026"
+    assert online.eintrag(ordner, "Track-01 - Chorlied.mp3", "Chorlied", 1, None,
+                          gottesdienstart="Sonstiges") is None
+    assert online.eintrag(ordner, "Track-01 - Vermeldungen.mp3", "Vermeldungen", 1, None,
+                          gottesdienstart=online.NUR_TEAM) is None
 
 
 def test_online_gottesdienstart_schlaegt_den_wochentag():

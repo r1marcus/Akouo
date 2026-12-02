@@ -12,6 +12,8 @@ SERVICE_TYPES = [
     "Hochzeit", "Heiligabend", "Weihnachten", "Silvester", "Neujahr",
     "Karfreitag", "Ostern", "Himmelfahrt", "Pfingsten",
     "Erntedankfest", "Besuch", "Sonstiges",
+    # Proben/Mitschnitte nur für Tontechnik und Dirigenten (api/online.py NUR_TEAM)
+    "Tontechnik und Dirigenten",
 ]
 
 # Regular services — shown as large tiles in the header picker; all others sit behind "Weitere"

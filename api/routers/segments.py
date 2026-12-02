@@ -68,7 +68,7 @@ async def _nas_folder(session: RecordingSession, started: datetime,
         werte_db = await einstellungen.alle_lesen(db)
         if session.service_type == "Hochzeit":
             vorlage = werte_db.get("nas_vorlage_hochzeit")
-        elif session.service_type == "Sonstiges":
+        elif session.service_type in ("Sonstiges", online_modul.NUR_TEAM):
             vorlage = werte_db.get("nas_vorlage_sonstiges")
         else:
             vorlage = werte_db.get("nas_vorlage_standard")
@@ -77,7 +77,8 @@ async def _nas_folder(session: RecordingSession, started: datetime,
         return nas_pfad.rendern(vorlage, werte)
     except nas_pfad.VorlagenFehler:
         schluessel = ("nas_vorlage_hochzeit" if session.service_type == "Hochzeit"
-                      else "nas_vorlage_sonstiges" if session.service_type == "Sonstiges"
+                      else "nas_vorlage_sonstiges"
+                      if session.service_type in ("Sonstiges", online_modul.NUR_TEAM)
                       else "nas_vorlage_standard")
         return nas_pfad.rendern(nas_pfad.STANDARD_VORLAGEN[schluessel], werte)
 

@@ -45,7 +45,8 @@ class Typen:
         # es als Gottesdienstart und als Beitragsart.
         self.anzeige_gottesdienst: dict[str, dict[str, str]] = {}
         self.anzeige_beitrag: dict[str, dict[str, str]] = {}
-        self.geschuetzte_arten: set[str] = {"Hochzeit", "Sonstiges"}
+        # An diesen Namen hängt Logik (NAS-Vorlage, online nur für das Team)
+        self.geschuetzte_arten: set[str] = {"Hochzeit", "Sonstiges", "Tontechnik und Dirigenten"}
         self.geschuetzte_beitragsarten: set[str] = {"Predigt", "Orchester"}
         # Alles, was der Audio-Dienst fuer die Erkennung braucht. Er hat keinen
         # Datenbankzugriff und bekommt es per HTTP geschoben.

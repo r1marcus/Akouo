@@ -58,6 +58,13 @@ REGELMAESSIG = {"Sonntagmorgen", "Sonntagabend", "Gebetsstunde", "Bibelstunde", 
 APP_THEMA = {"Jungverheiratete": "thema-jungverheiratete"}
 # Wie vermeldungs_suche.NIE_EXPORTIEREN — hier ohne Import, das Modul bleibt ohne Abhängigkeiten
 NIE_ONLINE = ("Vermeldungen",)
+# Gottesdienstart für Proben und Mitschnitte, die nur Tontechnik und Dirigenten hören
+# sollen. In der App ein Event „andere" mit visibility=team (Church_Tool Migration 0020):
+# Mitglieder sehen es nirgends, öffentlich wird es nie. Auf dem NAS liegt es wie
+# Sonstiges unter „Sonstige Aufnahmen", ins CopyCenter geht es nicht.
+NUR_TEAM = "Tontechnik und Dirigenten"
+_DATUM = re.compile(r"(\d{4}-\d{2}-\d{2})")
+_WOCHENTAG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 _NAME = {"gottesdienst": "Gottesdienst", "gebetsstunde": "Gebetsstunde",
          "bibelstunde": "Bibelstunde", "jugendstunde": "Jugendstunde"}
 
@@ -144,6 +151,25 @@ def _mit_art(ereignis: dict, gottesdienstart: Optional[str], thema: Optional[str
     return ereignis
 
 
+def _team_ereignis(nas_ordner: str, thema: Optional[str]) -> Optional[dict]:
+    """'Sonstige Aufnahmen/2026/2026-12-02' → Event nur für Tontechnik und Dirigenten.
+
+    Eigener Slot, damit der file_key nie in einen Gottesdienst-Ordner desselben Tages fällt
+    (der Sammelimport hängt neue Tracks an das Event eines Geschwister-Tracks)."""
+    treffer = _DATUM.findall(nas_ordner)
+    if not treffer:
+        return None
+    try:
+        d = date.fromisoformat(treffer[-1])
+    except ValueError:
+        return None
+    name = (thema or "").strip() or NUR_TEAM
+    return {"date": d.isoformat(),
+            "title": f"{name} — {_WOCHENTAG[d.weekday()]}, {d.strftime('%d.%m.%Y')}",
+            "event_type": "andere", "type_label": NUR_TEAM, "visibility": "team",
+            "slot": "tontechnik-dirigenten"}
+
+
 def eintrag(nas_ordner: str, dateiname: str, beitragsart: str, nr: int,
             auswertung=None, gottesdienstart: Optional[str] = None,
             thema: Optional[str] = None, quelle: str = "hand") -> Optional[dict]:
@@ -151,14 +177,19 @@ def eintrag(nas_ordner: str, dateiname: str, beitragsart: str, nr: int,
     keinem Gottesdienst zuzuordnen ist (Hochzeiten, Sonstiges), eine Vermeldung ist (die
     gehen nur als Entwürfe in die App) oder der Track von der Automatik ergänzt und noch
     nicht bestätigt ist (siehe api/ergaenzen.py)."""
-    if quelle == "luecke_auto":
+    if quelle == "luecke_auto" or beitragsart in NIE_ONLINE:
         return None
-    if not nas_ordner.startswith("Gottesdienste/") or beitragsart in NIE_ONLINE:
-        return None
-    ereignis = ereignis_aus_ordner(nas_ordner.split("/", 1)[1])
-    if ereignis is None:
-        return None
-    ereignis = _mit_art(ereignis, gottesdienstart, thema)
+    if gottesdienstart == NUR_TEAM:
+        ereignis = _team_ereignis(nas_ordner, thema)
+        if ereignis is None:
+            return None
+    else:
+        if not nas_ordner.startswith("Gottesdienste/"):
+            return None
+        ereignis = ereignis_aus_ordner(nas_ordner.split("/", 1)[1])
+        if ereignis is None:
+            return None
+        ereignis = _mit_art(ereignis, gottesdienstart, thema)
     thema = (getattr(auswertung, "title", None) or "").strip()
     try:
         stellen = json.loads(getattr(auswertung, "bible_refs", None) or "[]")
