@@ -55,6 +55,24 @@ def test_anzeige_nur_auf_anzeige_in_reihenfolge_mit_id_und_pos():
     ]
 
 
+def test_anzeige_mit_zusatz_und_mitwirkenden():
+    gedicht = _punkt(1, 1, "gedicht", auf_anzeige=True, art="Gedicht")
+    gedicht["mitwirkende"] = "Lena"
+    lied = _punkt(2, 2, "chor", "Lied Eins", "SDH 245", True, "chor", art="Chorlied")
+    lied["mitwirkende"] = "Chor"                     # bei Musik nicht dahinter
+    solo = _punkt(3, 3, "chor", "Lied Drei", "", True, "chor", art="Chorlied")
+    solo.update(zusatz="Solo: Anna", musik=True)
+    predigt = _punkt(4, 4, "predigt", auf_anzeige=True, art="Predigt")
+    predigt.update(mitwirkende="Paul", zusatz="danach Kinder nach vorn", musik=False)
+    punkte = app_programm.anzeige_punkte(_programm(punkte=[gedicht, lied, solo, predigt]), ARTEN)
+    assert [(p["kurz"], p["voll"]) for p in punkte] == [
+        ("Gedicht – Lena", "Gedicht – Lena"),
+        ("SDH 245", "Lied Eins"),
+        ("Lied Drei – Solo: Anna", "Lied Drei – Solo: Anna"),
+        ("Predigt – danach Kinder nach vorn", "Predigt – danach Kinder nach vorn"),
+    ]
+
+
 def test_ablauf_fuer_die_automatik_hat_das_ganze_programm():
     eintraege = app_programm.ablauf(_programm(), ARTEN)
     assert [(e["typ"], e["titel"], e["index"], e["id"]) for e in eintraege] == [

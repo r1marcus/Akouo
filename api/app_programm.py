@@ -4,8 +4,9 @@ Die Dirigenten tragen ihr Programm in der App ein, statt eine PDF auf den Stick 
 Akouo holt die veröffentlichten Programme eines Tages (über den Audio-Dienst, der die
 Zugangsdaten hat, audio_service/app_programm.py) und macht daraus zweierlei:
 
-- **Was der Chorbildschirm zeigt**: nur die Punkte mit `auf_anzeige` (Chor-, Orchester-,
-  Kinderchorstücke), in Programm-Reihenfolge, in derselben Form wie ein Punkt aus der PDF
+- **Was der Chorbildschirm zeigt**: die Punkte mit `auf_anzeige` (seit Dez. 2026 standardmäßig
+  alle, damit jeder Mitwirkende sieht, wann er dran ist; dahinter Zusatz bzw. Mitwirkende),
+  in Programm-Reihenfolge, in derselben Form wie ein Punkt aus der PDF
   (kurz, voll, typ, titel) — die Seite merkt keinen Unterschied. Dazu kommen `id` (der
   Punkt in der App, für die Rückmeldung) und `pos` (die Stelle im ganzen Programm).
 - **Was die Automatik erwartet**: das *ganze* Programm, auch Predigt, Gedicht und Gebet,
@@ -89,6 +90,22 @@ def _text(wert) -> str:
     return " ".join(str(wert or "").split())
 
 
+_MUSIK = {"chor", "orchester", "lied", "gruppenlied", "instrumental"}
+
+
+def _zusatz(p: dict) -> str:
+    """Was hinter dem Punkt steht: der Zusatz aus der App (z. B. „Solo: Anna“), sonst bei
+    Beiträgen (Gedicht, Predigt …) die Mitwirkenden — so sieht jeder, wann er dran ist.
+    Wie anzeigeZeile() im Planer der Gemeinde-App."""
+    zusatz = _text(p.get("zusatz"))
+    if zusatz:
+        return zusatz
+    musik = p.get("musik")
+    if musik is None:                              # ältere App ohne das Feld
+        musik = str(p.get("kategorie") or "") in _MUSIK
+    return "" if musik else _text(p.get("mitwirkende"))
+
+
 def anzeige_punkte(programm: dict, beitragsarten: Iterable[str]) -> list[dict]:
     """Die Punkte für den Chorbildschirm — dieselbe Form wie aus der PDF, plus id und pos."""
     arten = list(beitragsarten)
@@ -97,12 +114,14 @@ def anzeige_punkte(programm: dict, beitragsarten: Iterable[str]) -> list[dict]:
         if not p.get("auf_anzeige"):
             continue
         titel = _text(p.get("titel"))
-        kurz = _text(p.get("anzeige")) or titel or _text(p.get("art"))
-        if not kurz:
+        haupt = _text(p.get("anzeige")) or titel or _text(p.get("art"))
+        if not haupt:
             continue                               # nichts, was man zeigen könnte
+        extra = _zusatz(p)
+        kurz = f"{haupt} – {extra}" if extra else haupt
         punkte.append({
             "kurz": kurz,
-            "voll": titel or kurz,
+            "voll": f"{titel} – {extra}" if titel and extra else (titel or kurz),
             "typ": art_fuer(p, arten),
             "titel": titel or None,
             "id": p.get("id"),
