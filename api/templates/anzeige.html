@@ -177,6 +177,14 @@ function chorbildschirm() {
         _bereit: false,
 
         starten() {
+            // Wer das Archiv verlässt (Zurück, Programm geöffnet, F8, Uhr, Tippen …),
+            // sieht dessen Hinweis nicht mehr.
+            this.$watch('ansicht', (neu) => {
+                if (neu !== 'auswahl' && this.imArchiv) {
+                    this.imArchiv = false;
+                    this.melden('');
+                }
+            });
             this.laden();
             setInterval(() => this.ticken(), 500);
             this.ticken();
@@ -526,6 +534,8 @@ function chorbildschirm() {
                 this.rollen();
                 return;
             }
+            // Aus dem Archiv heraus: dessen Hinweis („Das Archiv ist leer“) gehört nicht mehr hierher
+            if (this.imArchiv) this.melden('');
             this.imArchiv = false;
             this.auswahl = [];
             this.auswahlIndex = 0;
@@ -597,6 +607,10 @@ function chorbildschirm() {
         async auswahlOeffnen() {
             const gewaehlt = this.auswahl[this.auswahlIndex];
             if (!gewaehlt) return;
+            if (this.imArchiv && gewaehlt.id !== 'zurueck') {
+                this.melden('');
+                this.imArchiv = false;
+            }
             if (gewaehlt.id === 'archiv') {
                 this.archivZeigen();
                 return;
