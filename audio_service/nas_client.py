@@ -90,6 +90,39 @@ class NASClient:
         except Exception:      # not found, or no permission to look — treat as absent
             return False
 
+    def loeschen(self, remote_subpath: str) -> dict:
+        """Eine eigene MP3 vom NAS nehmen — und ihren Ordner, wenn er danach leer ist.
+
+        Nur für Dateien, die Akouo selbst hochgeladen hat (die API prüft das an ihrer
+        Exportliste). Darum hier hart: nur .mp3, nie ein Ordner, nie ein Ordner mit
+        fremdem Inhalt. Wirft nie; Rückgabe {status: 'geloescht' | 'fehlt' | 'failed', ...}.
+        """
+        if not self.cfg.nas_server:
+            return {"status": "failed", "error": "NAS not configured"}
+        if not remote_subpath.lower().endswith(".mp3"):
+            return {"status": "failed", "error": "nur MP3-Dateien"}
+        remote = self._build_remote_path(remote_subpath)
+
+        def weg() -> dict:
+            if not self._exists(remote):
+                return {"status": "fehlt", "error": None}
+            smbclient.remove(remote)
+            ordner = remote.rsplit("\\", 1)[0]
+            ordner_weg = False
+            try:
+                if not smbclient.listdir(ordner):
+                    smbclient.rmdir(ordner)
+                    ordner_weg = True
+            except Exception:  # noqa: BLE001 — der Ordner ist Nebensache
+                pass
+            return {"status": "geloescht", "error": None, "ordner_entfernt": ordner_weg}
+
+        try:
+            return self._mit_anmeldung(weg)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("NAS-Löschen fehlgeschlagen für %s: %s", remote_subpath, exc)
+            return {"status": "failed", "error": str(exc)}
+
     def upload_file(self, local_path: pathlib.Path, remote_subpath: str,
                     allow_overwrite: bool = False) -> dict:
         """Upload local_path to NAS at remote_subpath relative to nas_base_path.

@@ -625,5 +625,7 @@
  "Heute": "Today",
  "Archiv …": "Archive …",
  "← Zurück": "← Back",
- "Das Archiv ist leer": "The archive is empty"
+ "Das Archiv ist leer": "The archive is empty",
+ "Exportierte Tracks ziehen in den Gottesdienst-Ordner um — mit Station und App": "Exported tracks are moving to the service folder — with station and app",
+ "Der Export läuft noch — den Typ bitte danach ändern": "Export is still running — please change the type afterwards"
 }

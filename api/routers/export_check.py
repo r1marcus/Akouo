@@ -28,6 +28,7 @@ import vermeldungs_suche
 from database import get_db
 from models import CopyCenterAblage, Marker, RecordingSession, SegmentExport, SegmentInsight, Setting
 from service_types import CURRENT_SERVICE_KEY
+from routers import segments as segments_router
 from routers.segments import (AUDIO_SERVICE_URL, _build_segments, _nas_folder, _nas_track_name,
                               mp3_dateiname)
 from sprache import uebersetze
@@ -194,16 +195,48 @@ async def angaben_aendern(session_id: int, req: Angaben, db: AsyncSession = Depe
         session.service_type = req.service_type
     if req.thema is not None:
         session.thema = req.thema.strip() or None
+    umzug: Optional[tuple[list[int], dict[int, str]]] = None
     if session.service_type != alt:
         # Noch nichts exportiert: der NAS-Ordner folgt dem neuen Typ. Sonst bleibt er, wo die
-        # ersten Dateien schon liegen — das sagt die Oberfläche vorher.
-        schon = (await db.execute(select(SegmentExport.id).where(
-            SegmentExport.session_id == session_id).limit(1))).first()
-        if schon is None:
+        # ersten Dateien schon liegen — außer sie liegen außerhalb der Gottesdienste
+        # (Sonstiges, Hochzeit, Team) und der neue Typ ist ein Gottesdienst: dann ziehen sie
+        # um (04.12.: Gebetsstunde als „Sonstiges“ gestartet, nicht auf Station und App).
+        exporte = (await db.execute(select(SegmentExport).where(
+            SegmentExport.session_id == session_id))).scalars().all()
+        if not exporte:
             session.nas_folder = None
+        else:
+            umzug = await _umzug_planen(session, exporte, db)
+            if umzug is not None:
+                session.nas_folder = None
         await _auswahl_mitziehen(db, session, alt)
     await db.commit()
-    return {"service_type": session.service_type, "thema": session.thema or ""}
+    if umzug is not None:
+        segments_router.umzug_starten(session_id, *umzug)
+    return {"service_type": session.service_type, "thema": session.thema or "",
+            "umzug": len(umzug[0]) if umzug else 0}
+
+
+async def _umzug_planen(session: RecordingSession, exporte, db: AsyncSession
+                        ) -> Optional[tuple[list[int], dict[int, str]]]:
+    """Welche Tracks umziehen und wo ihre alten Kopien liegen — oder None, wenn nichts zieht."""
+    alt_ordner = session.nas_folder
+    if not alt_ordner or alt_ordner.startswith("Gottesdienste/"):
+        return None
+    neu_ordner = await _nas_folder(session, session.started_at or datetime.now(), db)
+    if not neu_ordner.startswith("Gottesdienste/"):
+        return None
+    if segments_router.sammel_laeuft(session.id):
+        raise HTTPException(status_code=409, detail=uebersetze(
+            "Der Export läuft noch — den Typ bitte danach ändern"))
+    ids: list[int] = []
+    alte: dict[int, str] = {}
+    for e in sorted(exporte, key=lambda e: e.start_seconds or 0):
+        if e.nas_status != "uploaded" or not e.nas_path:
+            continue
+        ids.append(e.marker_id)
+        alte[e.marker_id] = f"{alt_ordner}/{e.nas_path.replace('/', chr(92)).rsplit(chr(92), 1)[-1]}"
+    return (ids, alte) if ids else None
 
 
 async def _auswahl_mitziehen(db: AsyncSession, session: RecordingSession, alt: Optional[str]) -> None:

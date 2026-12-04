@@ -1246,7 +1246,7 @@ async def test_angaben_im_export_check_aendern(db_session):
 
     sess, marker = await _gottesdienst_mit_luecken(db_session)
     r = await angaben_aendern(sess.id, Angaben(service_type="Gebetsstunde", thema="  Starke Ehen "), db_session)
-    assert r == {"service_type": "Gebetsstunde", "thema": "Starke Ehen"}
+    assert r == {"service_type": "Gebetsstunde", "thema": "Starke Ehen", "umzug": 0}
     with pytest.raises(HTTPException) as e:
         await angaben_aendern(sess.id, Angaben(service_type="Gibtsnicht"), db_session)
     assert e.value.status_code == 422
@@ -1347,3 +1347,115 @@ async def test_kantenkorrektur_zieht_nicht_vor_das_ende_des_vorigen(db_session):
         await refine_session(sess, db_session)
     assert a.start_nudge == -15.0
     assert b.start_nudge == -5.0          # bis ans Ende des vorigen, nicht weiter
+
+
+async def _sonstiges_schon_exportiert(db, ordner="Sonstige Aufnahmen/2026/2026-12-04"):
+    """Wie am 04.12.: Gebetsstunde als „Sonstiges“ gestartet, zwei Predigten schon auf dem NAS."""
+    from models import SegmentExport
+    started = datetime(2026, 12, 4, 18, 45, 0)
+    sess = await _make_session(db, started_at=started, stopped_at=started + timedelta(seconds=4000),
+                               service_type="Sonstiges")
+    sess.nas_folder = ordner
+    m1 = await _make_marker(db, sess.id, "Predigt", placed_at_ts=900.0)
+    m2 = await _make_marker(db, sess.id, "Predigt", placed_at_ts=2800.0)
+    unc = "\\\\192.0.2.10\\Aufnahmen\\" + ordner.replace("/", "\\")
+    for nr, m in ((1, m1), (2, m2)):
+        db.add(SegmentExport(session_id=sess.id, marker_id=m.id, marker_type="Predigt",
+                             start_seconds=0.0, end_seconds=1.0, mp3_path="/x.mp3",
+                             mp3_filename="x.mp3", nas_status="uploaded",
+                             nas_path=f"{unc}\\Track-0{nr} - Predigt.mp3"))
+    await db.commit()
+    return sess, m1, m2
+
+
+@pytest.mark.asyncio
+async def test_typwechsel_von_sonstiges_zieht_exporte_um(db_session, monkeypatch):
+    """04.12.: Typ nachträglich auf Gebetsstunde — die schon exportierten Tracks ziehen in
+    den Gottesdienst-Ordner (neu exportieren, Station und App) und die alten Kopien gehen weg."""
+    from routers import segments as seg_router
+    from routers.export_check import Angaben, angaben_aendern
+
+    auftraege = []
+    monkeypatch.setattr(seg_router, "umzug_starten", lambda sid, ids, alte: auftraege.append((sid, ids, alte)))
+    sess, m1, m2 = await _sonstiges_schon_exportiert(db_session)
+
+    r = await angaben_aendern(sess.id, Angaben(service_type="Gebetsstunde"), db_session)
+
+    assert r["umzug"] == 2
+    await db_session.refresh(sess)
+    assert sess.nas_folder is None
+    assert auftraege == [(sess.id, [m1.id, m2.id], {
+        m1.id: "Sonstige Aufnahmen/2026/2026-12-04/Track-01 - Predigt.mp3",
+        m2.id: "Sonstige Aufnahmen/2026/2026-12-04/Track-02 - Predigt.mp3"})]
+
+
+@pytest.mark.asyncio
+async def test_typwechsel_im_gottesdienst_ordner_zieht_nicht_um(db_session, monkeypatch):
+    """Liegt schon alles unter Gottesdienste/ — oder geht es von dort weg —, bleibt der Ordner."""
+    from routers import segments as seg_router
+    from routers.export_check import Angaben, angaben_aendern
+
+    auftraege = []
+    monkeypatch.setattr(seg_router, "umzug_starten", lambda *a: auftraege.append(a))
+    sess, _, _ = await _sonstiges_schon_exportiert(db_session, "Gottesdienste/2026-12-04 Freitag 2. abends")
+    sess.service_type = "Gebetsstunde"
+    await db_session.commit()
+
+    r = await angaben_aendern(sess.id, Angaben(service_type="Sonstiges"), db_session)
+    assert r["umzug"] == 0 and auftraege == []
+    await db_session.refresh(sess)
+    assert sess.nas_folder == "Gottesdienste/2026-12-04 Freitag 2. abends"
+
+    # Sonstiges → Hochzeit: keiner von beiden ist ein Gottesdienst, nichts zieht
+    sess.nas_folder = "Sonstige Aufnahmen/2026/2026-12-04"
+    await db_session.commit()
+    r = await angaben_aendern(sess.id, Angaben(service_type="Hochzeit"), db_session)
+    assert r["umzug"] == 0 and auftraege == []
+
+
+@pytest.mark.asyncio
+async def test_typwechsel_waehrend_sammel_export_abgelehnt(db_session, monkeypatch):
+    from fastapi import HTTPException
+    from routers import segments as seg_router
+    from routers.export_check import Angaben, angaben_aendern
+
+    sess, _, _ = await _sonstiges_schon_exportiert(db_session)
+    monkeypatch.setitem(seg_router._sammel, sess.id, {"laeuft": True})
+    with pytest.raises(HTTPException) as e:
+        await angaben_aendern(sess.id, Angaben(service_type="Gebetsstunde"), db_session)
+    assert e.value.status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_alte_kopien_nur_nach_gelungenem_neuexport_loeschen(db_session, monkeypatch):
+    """Gelöscht wird nur, was neu woanders liegt — ein gescheiterter Neu-Export behält die alte Kopie."""
+    import contextlib
+    import httpx as _httpx
+    from routers import segments as seg_router
+
+    sess, m1, m2 = await _sonstiges_schon_exportiert(db_session)
+    alte = {m1.id: "Sonstige Aufnahmen/2026/2026-12-04/Track-01 - Predigt.mp3",
+            m2.id: "Sonstige Aufnahmen/2026/2026-12-04/Track-02 - Predigt.mp3"}
+    # Track 1 ist umgezogen, Track 2 ist beim Neu-Export gescheitert (liegt noch alt)
+    from models import SegmentExport
+    from sqlalchemy import select as _select
+    z1 = (await db_session.execute(_select(SegmentExport).where(SegmentExport.marker_id == m1.id))).scalar_one()
+    z1.nas_path = "\\\\192.0.2.10\\Aufnahmen\\Gottesdienste\\2026-12-04 Freitag 2. abends\\Track-01 - Predigt.mp3"
+    await db_session.commit()
+
+    @contextlib.asynccontextmanager
+    async def sitzung():
+        yield db_session
+    monkeypatch.setattr(seg_router, "AsyncSessionLocal", sitzung)
+    geloescht = []
+
+    def antwort(request):
+        geloescht.append(__import__("json").loads(request.content)["remote_subpath"])
+        return _httpx.Response(200, json={"status": "geloescht"})
+    echt = _httpx.AsyncClient
+    monkeypatch.setattr(seg_router.httpx, "AsyncClient",
+                        lambda **kw: echt(transport=_httpx.MockTransport(antwort), **kw))
+
+    ergebnis = await seg_router._alte_kopien_loeschen(sess.id, alte)
+    assert geloescht == [alte[m1.id]]
+    assert [e["status"] for e in ergebnis] == ["geloescht", "behalten"]

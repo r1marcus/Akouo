@@ -625,5 +625,7 @@
  "Heute": "Сегодня",
  "Archiv …": "Архив …",
  "← Zurück": "← Назад",
- "Das Archiv ist leer": "Архив пуст"
+ "Das Archiv ist leer": "Архив пуст",
+ "Exportierte Tracks ziehen in den Gottesdienst-Ordner um — mit Station und App": "Экспортированные треки переносятся в папку богослужения — со станцией и приложением",
+ "Der Export läuft noch — den Typ bitte danach ändern": "Экспорт ещё идёт — измените тип после него"
 }

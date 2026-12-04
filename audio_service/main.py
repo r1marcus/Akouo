@@ -934,6 +934,22 @@ async def uploads_nas_push(req: NasPushRequest):
     return result
 
 
+class NasLoeschenRequest(BaseModel):
+    remote_subpath: str
+
+
+@app.post("/api/uploads/nas-loeschen")
+async def uploads_nas_loeschen(req: NasLoeschenRequest):
+    """Eine von Akouo exportierte MP3 vom NAS nehmen (Umzug nach Typänderung).
+
+    Die API schickt nur Pfade aus ihrer eigenen Exportliste; hier noch einmal: relativ,
+    ohne .., nur .mp3."""
+    sub = req.remote_subpath.replace("\\", "/").lstrip("/")
+    if ".." in pathlib.PurePosixPath(sub).parts or not sub:
+        raise HTTPException(status_code=422, detail="remote_subpath must be relative and contain no ..")
+    return await asyncio.to_thread(nas_client.loeschen, sub)
+
+
 # ─── Phase 4 streaming endpoints (replaces streaming-service :8002) ────────
 
 class StreamStartRequest(BaseModel):

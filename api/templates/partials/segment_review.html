@@ -48,9 +48,11 @@
                 const r = await fetch('/api/sessions/{{ session_id }}/angaben', {
                     method: 'PATCH', headers: {'Content-Type': 'application/json'},
                     body: JSON.stringify({service_type: g.art, thema: g.thema})});
+                const d = await r.json().catch(() => ({}));
                 if (!r.ok) {
-                    const d = await r.json().catch(() => ({}));
                     window.dispatchEvent(new CustomEvent('toast', {detail: d.detail || (tr('Fehler') + ' ' + r.status)}));
+                } else if (d.umzug) {
+                    window.dispatchEvent(new CustomEvent('toast', {detail: tr('Exportierte Tracks ziehen in den Gottesdienst-Ordner um — mit Station und App')}));
                 }
                 await this.pruefen(this.checkIds);
             },
@@ -244,6 +246,7 @@
                       body: JSON.stringify({service_type: this.art, thema: this.thema})});
                   const d = await r.json().catch(() => ({}));
                   if (!r.ok) { window.dispatchEvent(new CustomEvent('toast', {detail: d.detail || (tr('Fehler') + ' ' + r.status)})); return; }
+                  if (d.umzug) window.dispatchEvent(new CustomEvent('toast', {detail: tr('Exportierte Tracks ziehen in den Gottesdienst-Ordner um — mit Station und App')}));
                   htmx.ajax('GET', '/api/sessions/{{ session_id }}/segments',
                             {target: '#segment-review-{{ session_id }}', swap: 'outerHTML'});
               },

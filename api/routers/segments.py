@@ -965,6 +965,59 @@ async def sammel_starten(session_id: int, auftrag: SammelAuftrag):
     return _sammel_stand(session_id)
 
 
+# ---------------------------------------------------------------------------
+# Umzug nach Typänderung
+#
+# Am 04.12. lief die Gebetsstunde als „Sonstiges“ an; die ersten Predigten gingen nach
+# „Sonstige Aufnahmen“ — und damit weder auf die Station noch in die App. Den Typ danach
+# auf „Gebetsstunde“ zu stellen half nicht: der NAS-Ordner bleibt nach dem ersten Export
+# fest. Jetzt zieht die Typänderung die exportierten Tracks mit: neu exportieren (NAS in
+# den Gottesdienst-Ordner, Station, App — wie ein normaler Export) und danach die alten
+# Kopien vom NAS nehmen, aber nur die, deren neuer Export geklappt hat.
+# ---------------------------------------------------------------------------
+
+def sammel_laeuft(session_id: int) -> bool:
+    return bool(_sammel_stand(session_id)["laeuft"])
+
+
+async def _alte_kopien_loeschen(session_id: int, alte: dict[int, str]) -> list[dict]:
+    ergebnis = []
+    async with AsyncSessionLocal() as db:
+        zeilen = (await db.execute(select(SegmentExport).where(
+            SegmentExport.session_id == session_id))).scalars().all()
+        neu = {z.marker_id: z for z in zeilen}
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        for marker_id, alt_sub in alte.items():
+            z = neu.get(marker_id)
+            alt_unc = alt_sub.replace("/", "\\")
+            if z is None or z.nas_status != "uploaded" or not z.nas_path or z.nas_path.endswith(alt_unc):
+                ergebnis.append({"marker_id": marker_id, "status": "behalten"})
+                continue
+            try:
+                r = await client.post(f"{AUDIO_SERVICE_URL}/api/uploads/nas-loeschen",
+                                      json={"remote_subpath": alt_sub})
+                ergebnis.append({"marker_id": marker_id, **r.json()})
+            except Exception as e:  # noqa: BLE001 — die neue Kopie liegt, die alte bleibt eben
+                ergebnis.append({"marker_id": marker_id, "status": "failed", "error": repr(e)})
+    return ergebnis
+
+
+async def _umziehen(session_id: int, ids: list[int], alte: dict[int, str]) -> None:
+    await _sammel_abarbeiten(session_id, SammelAuftrag(ids=ids))
+    try:
+        _sammel[session_id]["umzug"] = await _alte_kopien_loeschen(session_id, alte)
+    except Exception as e:  # noqa: BLE001
+        _sammel[session_id]["umzug"] = [{"status": "failed", "error": repr(e)}]
+
+
+def umzug_starten(session_id: int, ids: list[int], alte: dict[int, str]) -> None:
+    """Startet den Umzug als Sammel-Export — jedes Gerät sieht den Fortschritt wie sonst."""
+    _sammel[session_id] = {"laeuft": True, "fertig": 0, "gesamt": len(ids),
+                           "aktuell": None, "fehler": [], "umzug": None,
+                           "start": datetime.now().isoformat(timespec="seconds")}
+    _sammel_tasks[session_id] = asyncio.create_task(_umziehen(session_id, ids, alte))
+
+
 @router.get("/{session_id}/export-sammel")
 async def sammel_status(session_id: int):
     return _sammel_stand(session_id)
