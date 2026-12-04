@@ -618,9 +618,12 @@
  "Übersetzer ist nicht online": "Переводчик не в сети",
  "Pegel Stream": "Уровень трансляции",
  "Störung": "Сбой",
- "Programm aus App laden": "Загрузить программу из приложения",
  "Programm wird geladen …": "Программа загружается …",
  "Kein Programm in der App": "В приложении нет программы",
  "Gemeinde-App nicht erreichbar – gespeicherter Stand": "Приложение общины недоступно – сохранённая версия",
- "Ungültiges Datum": "Неверная дата"
+ "Ungültiges Datum": "Неверная дата",
+ "Heute": "Сегодня",
+ "Archiv …": "Архив …",
+ "← Zurück": "← Назад",
+ "Das Archiv ist leer": "Архив пуст"
 }

@@ -379,3 +379,72 @@ async def test_nach_aufnahme_laesst_den_stopp_nie_scheitern():
 
     with patch.object(anzeige, "AsyncSessionLocal", lambda: _Kaputt()):
         await anzeige.nach_aufnahme(1)          # wirft nicht
+
+
+# ─── F8: Auswahl am Chorbildschirm ──────────────────────────────────────────
+
+def _tag_iso(delta):
+    return (date.today() + timedelta(days=delta)).isoformat()
+
+
+class _AppBereich:
+    """Die App mit von–bis; None = offline."""
+
+    def __init__(self, programme):
+        self.programme, self.bereiche = programme, []
+
+    async def __call__(self, von, bis):
+        self.bereiche.append((von, bis))
+        if self.programme is None:
+            return None
+        return [p for p in self.programme if von.isoformat() <= p["datum"] <= bis.isoformat()]
+
+
+def _auswahl(client, app=None, **params):
+    from routers import anzeige
+    with patch.object(anzeige, "_app_programme_bereich", app or _AppBereich([])):
+        r = client.get("/api/anzeige/auswahl", params=params)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_f8_heute_oben_dann_kommende_vergangenes_im_archiv(client):
+    app = _AppBereich([
+        _programm(20, _tag_iso(3), zeit="10:00:00"),
+        _programm(21, _tag_iso(0), zeit="18:00:00"),
+        _programm(22, _tag_iso(0), zeit="09:30:00"),
+        _programm(23, _tag_iso(20)),               # zu weit weg: wird nicht geholt
+    ])
+    d = _auswahl(client, app, holen="true")
+    assert app.bereiche == [(date.today(), date.today() + timedelta(days=13))]
+    assert [p["app_id"] for p in d["programme"]] == [22, 21, 20]
+    assert [p["tag"] for p in d["programme"]] == [_tag_iso(0), _tag_iso(0), _tag_iso(3)]
+    assert d["vorschlag"] in {p["id"] for p in d["programme"][:2]}
+    assert (d["offline"], d["archiv"]) == (False, 0)
+
+    # Ein Programm von gestern (aus einem früheren Abruf) landet im Archiv
+    _laden_tag = _App([_programm(30, _tag_iso(-1))])
+    from routers import anzeige
+    with patch.object(anzeige, "_app_programme_holen", _laden_tag):
+        assert client.post(f"/api/anzeige/programme/aus-app?datum={_tag_iso(-1)}").status_code == 200
+    d = _auswahl(client)
+    assert d["archiv"] == 1 and 30 not in [p["app_id"] for p in d["programme"]]
+    a = _auswahl(client, archiv="true")
+    assert [p["app_id"] for p in a["programme"]] == [30]
+
+
+def test_f8_ohne_holen_fragt_die_app_nicht_und_offline_bleibt_der_stand(client):
+    app = _AppBereich([_programm(40, _tag_iso(1))])
+    _auswahl(client, app, holen="true")
+    leer = _AppBereich(None)
+    d = _auswahl(client, leer)
+    assert leer.bereiche == [] and d["offline"] is None
+    d = _auswahl(client, leer, holen="true")
+    assert d["offline"] is True and [p["app_id"] for p in d["programme"]] == [40]
+
+
+def test_f8_zurueckgezogenes_programm_wird_nicht_mehr_angeboten(client):
+    app = _AppBereich([_programm(50, _tag_iso(2)), _programm(51, _tag_iso(2), zeit="18:00:00")])
+    assert len(_auswahl(client, app, holen="true")["programme"]) == 2
+    app.programme = [_programm(51, _tag_iso(2), zeit="18:00:00")]
+    assert [p["app_id"] for p in _auswahl(client, app, holen="true")["programme"]] == [51]

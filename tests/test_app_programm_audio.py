@@ -91,3 +91,10 @@ def test_endpunkt_ohne_einrichtung_409_und_offline_502(app, monkeypatch):
         raise httpx.ConnectError("offline")
     monkeypatch.setattr(audio_main.app_programm_modul, "programme_holen", offline)
     assert c.get("/api/online/programme").status_code == 502
+
+
+def test_programme_holen_fuer_einen_zeitraum(app):
+    app_programm.programme_holen(von="2026-12-04", bis="2026-12-17")
+    r = app["anfragen"][-1]
+    assert (r.url.params["von"], r.url.params["bis"]) == ("2026-12-04", "2026-12-17")
+    assert "datum" not in r.url.params

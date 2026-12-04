@@ -63,9 +63,11 @@ def _anfrage(methode: str, pfad: str, **kwargs) -> httpx.Response:
     raise RuntimeError("Gemeinde-App lehnt die Anmeldung ab")      # pragma: no cover
 
 
-def programme_holen(datum: Optional[str] = None) -> list[dict]:
-    """Die veröffentlichten Programme eines Tages (ISO-Datum; ohne: heute laut App)."""
-    params = {"datum": datum} if datum else {}
+def programme_holen(datum: Optional[str] = None, von: Optional[str] = None,
+                    bis: Optional[str] = None) -> list[dict]:
+    """Die veröffentlichten Programme eines Tages (ISO-Datum; ohne: heute laut App) oder
+    eines Zeitraums von–bis (die App erlaubt höchstens 14 Tage)."""
+    params = {"von": von, "bis": bis} if von and bis else {"datum": datum} if datum else {}
     daten = _anfrage("GET", PFAD, params=params).json()
     programme = daten.get("programme") if isinstance(daten, dict) else None
     if not isinstance(programme, list):

@@ -153,7 +153,8 @@ function chorbildschirm() {
         jetzt: new Date(),
         meldung: '',
         // Programmauswahl
-        auswahl: [],             // [{id, name}] — 'app': aus der Gemeinde-App
+        auswahl: [],             // [{id, name}] — 'archiv': ins Archiv, 'zurueck': aus dem Archiv
+        imArchiv: false,
         auswahlIndex: 0,
         // offenes Programm
         programm: null,          // {id, name, punkte, herkunft, datum, geaendert}
@@ -525,28 +526,83 @@ function chorbildschirm() {
                 this.rollen();
                 return;
             }
-            this.auswahl = [{id: 'app', name: tr('Programm aus App laden')}];
+            this.imArchiv = false;
+            this.auswahl = [];
             this.auswahlIndex = 0;
             this.oben = 0;
             this.ansicht = 'auswahl';
             this.rollen();
+            // Erst sofort, was gespeichert ist; dann frisch aus der App (kann dauern).
+            if (await this.auswahlLaden(false, true)) this.auswahlLaden(true, false);
+        },
+
+        // Die Liste hinter F8: heute oben, darunter die kommenden Tage, unten das Archiv.
+        async auswahlLaden(holen, vorschlagen) {
+            let daten;
             try {
-                const r = await fetch('/api/anzeige/programme');
+                const r = await fetch('/api/anzeige/auswahl' + (holen ? '?holen=true' : ''));
                 if (!r.ok) throw new Error();
-                const liste = await r.json();
-                this.auswahl = this.auswahl.concat(liste);
+                daten = await r.json();
+            } catch (e) {
+                this.melden(tr('Akouo nicht erreichbar'));
+                return false;
+            }
+            // Inzwischen weitergeblättert, ins Archiv gewechselt oder etwas geöffnet: nicht stören
+            if (this.ansicht !== 'auswahl' || this.imArchiv) return false;
+            const vorher = this.auswahl[this.auswahlIndex];
+            this.auswahl = daten.programme.map(p => ({id: p.id, name: this.auswahlName(p)}))
+                .concat([{id: 'archiv', name: tr('Archiv …') + (daten.archiv ? ` (${daten.archiv})` : '')}]);
+            let i = -1;
+            if (vorher && !vorschlagen) i = this.auswahl.findIndex(a => a.id === vorher.id);
+            if (i < 0 && daten.vorschlag != null) i = this.auswahl.findIndex(a => a.id === daten.vorschlag);
+            this.auswahlIndex = Math.max(0, i);
+            if (holen && daten.offline) this.melden(tr('Gemeinde-App nicht erreichbar – gespeicherter Stand'));
+            this.rollen();
+            return true;
+        },
+
+        async archivZeigen() {
+            this.imArchiv = true;
+            this.auswahl = [{id: 'zurueck', name: tr('← Zurück')}];
+            this.auswahlIndex = 0;
+            this.oben = 0;
+            this.rollen();
+            try {
+                const r = await fetch('/api/anzeige/auswahl?archiv=true');
+                if (!r.ok) throw new Error();
+                const daten = await r.json();
+                if (this.ansicht !== 'auswahl' || !this.imArchiv) return;
+                this.auswahl = this.auswahl.concat(daten.programme.map(p => ({id: p.id, name: this.auswahlName(p)})));
                 this.auswahlIndex = Math.min(1, this.auswahl.length - 1);
+                if (daten.programme.length === 0) this.melden(tr('Das Archiv ist leer'));
             } catch (e) {
                 this.melden(tr('Akouo nicht erreichbar'));
             }
             this.rollen();
         },
 
+        // „Heute · Gottesdienst · 10:00“ bzw. „So., 06.12. · …“
+        auswahlName(p) {
+            const tag = p.tag || p.datum;
+            const heute = new Date();
+            const iso = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2, '0')}-${String(heute.getDate()).padStart(2, '0')}`;
+            if (!tag) return p.name;
+            if (tag === iso) return tr('Heute') + ' · ' + p.name;
+            const [j, m, d] = tag.split('-').map(Number);
+            const datum = new Date(j, m - 1, d).toLocaleDateString(document.documentElement.lang || 'de',
+                {weekday: 'short', day: '2-digit', month: '2-digit', ...(j !== heute.getFullYear() ? {year: 'numeric'} : {})});
+            return datum + ' · ' + p.name;
+        },
+
         async auswahlOeffnen() {
             const gewaehlt = this.auswahl[this.auswahlIndex];
             if (!gewaehlt) return;
-            if (gewaehlt.id === 'app') {
-                this.ausApp(false);
+            if (gewaehlt.id === 'archiv') {
+                this.archivZeigen();
+                return;
+            }
+            if (gewaehlt.id === 'zurueck') {
+                this.programmTaste();
                 return;
             }
             try {
@@ -585,7 +641,7 @@ function chorbildschirm() {
             }
         },
 
-        // Programm aus der Gemeinde-App. Von Hand (F8 → „Programm aus App laden“): das
+        // Programm aus der Gemeinde-App. Von Hand: das
         // Programm des Tages öffnen, bei mehreren das zeitlich nächste — die anderen stehen
         // danach in der Auswahl. Von selbst (auto): nur öffnen, wenn nichts offen ist oder
         // ein App-Programm eines anderen Tages; eine geöffnete PDF bleibt (Vorrang von Hand).

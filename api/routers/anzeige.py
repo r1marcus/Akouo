@@ -16,7 +16,7 @@ import hashlib
 import json
 import logging
 import os
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 import httpx
@@ -377,6 +377,76 @@ async def aus_app_laden(db: AsyncSession, tag: date, jetzt: Optional[datetime] =
         # Von Hand geöffnete PDF desselben Tages gewinnt: nicht von selbst umschalten
         "oeffnen": gewaehlt is not None and pdf is None,
         "vorrang": "pdf" if pdf is not None else None,
+    }
+
+
+# ─── Auswahl am Chorbildschirm (F8) ─────────────────────────────────────────
+# Oben die Programme von heute, darunter die kommenden; alles Vergangene im Archiv.
+
+VORAUS_TAGE = 13            # heute + 13 = 14 Tage, mehr gibt die App auf einmal nicht her
+ARCHIV_MAX = 300
+
+
+async def _app_programme_bereich(von: date, bis: date) -> Optional[list]:
+    """Die veröffentlichten Programme von–bis — oder None ohne App (offline, nicht eingerichtet)."""
+    try:
+        async with httpx.AsyncClient(timeout=15.0) as client:
+            r = await client.get(f"{AUDIO_SERVICE_URL}/api/online/programme",
+                                 params={"von": von.isoformat(), "bis": bis.isoformat()})
+        if r.status_code != 200:
+            _log.info("Programme aus der App: Audio-Dienst antwortet %s", r.status_code)
+            return None
+        programme = r.json().get("programme")
+        return programme if isinstance(programme, list) else None
+    except (httpx.HTTPError, ValueError) as fehler:
+        _log.info("Programme aus der App nicht erreichbar: %s", type(fehler).__name__)
+        return None
+
+
+def _tag(p: ChorProgramm) -> Optional[date]:
+    """Der Tag eines Programms: aus der App das Gottesdienstdatum, sonst der Tag des Öffnens."""
+    return p.datum if (p.herkunft or "pdf") == "app" and p.datum else _lokaler_tag(p.am)
+
+
+@router.get("/api/anzeige/auswahl")
+async def auswahl(holen: bool = False, archiv: bool = False,
+                  db: AsyncSession = Depends(get_db)) -> dict:
+    """Die Liste hinter F8. `holen`: vorher die nächsten zwei Wochen aus der App holen.
+
+    Ohne `archiv`: heute (nach Uhrzeit) und die kommenden Tage, `vorschlag` ist das
+    Programm von heute, dessen Beginn am nächsten liegt. Mit `archiv`: alles Vergangene,
+    das Neueste zuerst."""
+    heute = date.today()
+    offline = None
+    zurueckgezogen: set[int] = set()
+    if holen and not archiv:
+        bis = heute + timedelta(days=VORAUS_TAGE)
+        roh = await _app_programme_bereich(heute, bis)
+        offline = roh is None
+        if roh is not None:
+            gueltig = [e for e in roh if isinstance(e, dict) and e.get("id") is not None]
+            for eintrag in gueltig:
+                await _app_speichern(db, eintrag)
+            noch_da = {int(e["id"]) for e in gueltig}
+            q = await db.execute(select(ChorProgramm).where(
+                ChorProgramm.herkunft == "app", ChorProgramm.datum >= heute, ChorProgramm.datum <= bis))
+            # Was die App nicht mehr liefert, ist zurückgezogen — nicht mehr anbieten
+            zurueckgezogen = {p.id for p in q.scalars() if p.app_id not in noch_da}
+    q = await db.execute(select(ChorProgramm).order_by(ChorProgramm.am.desc(), ChorProgramm.id.desc()))
+    alle = [(p, _tag(p)) for p in q.scalars() if p.id not in zurueckgezogen]
+    vergangen = [(p, t) for p, t in alle if t is not None and t < heute]
+    if archiv:
+        vergangen.sort(key=lambda x: (x[1], x[0].zeit or ""), reverse=True)
+        return {"programme": [{**_kurz(p), "tag": t.isoformat()} for p, t in vergangen[:ARCHIV_MAX]]}
+    kommend = [(p, t or heute) for p, t in alle if t is None or t >= heute]
+    kommend.sort(key=lambda x: (x[1], x[0].zeit or "99:99"))
+    am_heute = [p for p, t in kommend if t == heute]
+    vorschlag = app_programm.waehlen([{"id": p.id, "zeit": p.zeit} for p in am_heute], datetime.now())
+    return {
+        "programme": [{**_kurz(p), "tag": t.isoformat()} for p, t in kommend],
+        "vorschlag": vorschlag["id"] if vorschlag else None,
+        "archiv": len(vergangen),
+        "offline": offline,
     }
 
 

@@ -618,9 +618,12 @@
  "Übersetzer ist nicht online": "Übersetzer ist nicht online",
  "Pegel Stream": "Pegel Stream",
  "Störung": "Störung",
- "Programm aus App laden": "Programm aus App laden",
  "Programm wird geladen …": "Programm wird geladen …",
  "Kein Programm in der App": "Kein Programm in der App",
  "Gemeinde-App nicht erreichbar – gespeicherter Stand": "Gemeinde-App nicht erreichbar – gespeicherter Stand",
- "Ungültiges Datum": "Ungültiges Datum"
+ "Ungültiges Datum": "Ungültiges Datum",
+ "Heute": "Heute",
+ "Archiv …": "Archiv …",
+ "← Zurück": "← Zurück",
+ "Das Archiv ist leer": "Das Archiv ist leer"
 }
