@@ -57,7 +57,6 @@
         .ecke-unten-links { bottom: 1.5vh; left: 1.5vh; }
         .kleine-uhr.digital { width: auto; padding: 0 1vh; }
         svg { width: 100%; height: 100%; }
-        input[type=file] { display: none; }
     </style>
     <script>
     window.AKOUO_T = {{ sprach_katalog() | tojson }};
@@ -115,8 +114,6 @@
         <template x-if="!analog"><span x-text="uhrzeit"></span></template>
     </div>
 
-    <input type="file" accept="application/pdf,.pdf" x-ref="datei" @change="hochladen($event)">
-
 <script>
 function chorbildschirm() {
     const cfg = window.ANZEIGE;
@@ -156,7 +153,7 @@ function chorbildschirm() {
         jetzt: new Date(),
         meldung: '',
         // Programmauswahl
-        auswahl: [],             // [{id, name}] — id null: PDF vom Stick, 'app': aus der Gemeinde-App
+        auswahl: [],             // [{id, name}] — 'app': aus der Gemeinde-App
         auswahlIndex: 0,
         // offenes Programm
         programm: null,          // {id, name, punkte, herkunft, datum, geaendert}
@@ -528,8 +525,7 @@ function chorbildschirm() {
                 this.rollen();
                 return;
             }
-            this.auswahl = [{id: null, name: tr('PDF vom Stick öffnen …')},
-                            {id: 'app', name: tr('Programm aus App laden')}];
+            this.auswahl = [{id: 'app', name: tr('Programm aus App laden')}];
             this.auswahlIndex = 0;
             this.oben = 0;
             this.ansicht = 'auswahl';
@@ -539,7 +535,7 @@ function chorbildschirm() {
                 if (!r.ok) throw new Error();
                 const liste = await r.json();
                 this.auswahl = this.auswahl.concat(liste);
-                this.auswahlIndex = Math.min(2, this.auswahl.length - 1);
+                this.auswahlIndex = Math.min(1, this.auswahl.length - 1);
             } catch (e) {
                 this.melden(tr('Akouo nicht erreichbar'));
             }
@@ -549,11 +545,6 @@ function chorbildschirm() {
         async auswahlOeffnen() {
             const gewaehlt = this.auswahl[this.auswahlIndex];
             if (!gewaehlt) return;
-            if (gewaehlt.id === null) {
-                this.$refs.datei.value = '';
-                this.$refs.datei.click();
-                return;
-            }
             if (gewaehlt.id === 'app') {
                 this.ausApp(false);
                 return;
@@ -563,26 +554,6 @@ function chorbildschirm() {
                 if (!r.ok) throw new Error();
                 this.programmZeigen(await r.json());
             } catch (e) {
-                this.melden(tr('Akouo nicht erreichbar'));
-            }
-        },
-
-        async hochladen(e) {
-            const datei = e.target.files && e.target.files[0];
-            if (!datei) return;
-            this.melden(tr('Programm wird gelesen …'));
-            const form = new FormData();
-            form.append('datei', datei);
-            try {
-                const r = await fetch('/api/anzeige/programme', {method: 'POST', body: form});
-                const daten = await r.json().catch(() => ({}));
-                if (!r.ok) {
-                    this.melden(daten.detail || tr('Die PDF lässt sich nicht lesen'));
-                    return;
-                }
-                this.melden('');
-                this.programmZeigen(daten);
-            } catch (fehler) {
                 this.melden(tr('Akouo nicht erreichbar'));
             }
         },
