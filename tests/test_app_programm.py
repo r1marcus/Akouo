@@ -448,3 +448,26 @@ def test_f8_zurueckgezogenes_programm_wird_nicht_mehr_angeboten(client):
     assert len(_auswahl(client, app, holen="true")["programme"]) == 2
     app.programme = [_programm(51, _tag_iso(2), zeit="18:00:00")]
     assert [p["app_id"] for p in _auswahl(client, app, holen="true")["programme"]] == [51]
+
+
+def test_archiv_holt_vergangene_programme_aus_der_app(client):
+    from routers import anzeige
+    gefragt = []
+
+    async def archiv(vor):
+        gefragt.append(vor)
+        return [_programm(60, _tag_iso(-2)), _programm(61, "2026-03-29")]
+
+    with patch.object(anzeige, "_app_programme_archiv", archiv):
+        a = client.get("/api/anzeige/auswahl", params={"archiv": "true", "holen": "true"}).json()
+    assert gefragt == [date.today()]
+    assert [p["app_id"] for p in a["programme"]] == [60, 61] and a["offline"] is False
+    # gespeichert: auch ohne App im Archiv, aber nicht unter den kommenden
+    assert [p["app_id"] for p in _auswahl(client, archiv="true")["programme"]] == [60, 61]
+    assert _auswahl(client)["archiv"] == 2
+
+    async def weg(vor):
+        return None
+    with patch.object(anzeige, "_app_programme_archiv", weg):
+        a = client.get("/api/anzeige/auswahl", params={"archiv": "true", "holen": "true"}).json()
+    assert a["offline"] is True and len(a["programme"]) == 2

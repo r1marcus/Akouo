@@ -64,10 +64,15 @@ def _anfrage(methode: str, pfad: str, **kwargs) -> httpx.Response:
 
 
 def programme_holen(datum: Optional[str] = None, von: Optional[str] = None,
-                    bis: Optional[str] = None) -> list[dict]:
-    """Die veröffentlichten Programme eines Tages (ISO-Datum; ohne: heute laut App) oder
-    eines Zeitraums von–bis (die App erlaubt höchstens 14 Tage)."""
-    params = {"von": von, "bis": bis} if von and bis else {"datum": datum} if datum else {}
+                    bis: Optional[str] = None, vor: Optional[str] = None,
+                    anzahl: Optional[int] = None) -> list[dict]:
+    """Die veröffentlichten Programme eines Tages (ISO-Datum; ohne: heute laut App), eines
+    Zeitraums von–bis (die App erlaubt höchstens 14 Tage) oder fürs Archiv die letzten
+    `anzahl` vor dem Tag `vor`."""
+    if vor:
+        params = {"vor": vor, **({"anzahl": anzahl} if anzahl else {})}
+    else:
+        params = {"von": von, "bis": bis} if von and bis else {"datum": datum} if datum else {}
     daten = _anfrage("GET", PFAD, params=params).json()
     programme = daten.get("programme") if isinstance(daten, dict) else None
     if not isinstance(programme, list):

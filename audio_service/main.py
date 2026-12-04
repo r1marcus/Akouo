@@ -1072,12 +1072,13 @@ async def kalender_heute(datum: str):
 
 @app.get("/api/online/programme")
 async def programme_aus_app(datum: Optional[str] = None, von: Optional[str] = None,
-                            bis: Optional[str] = None):
+                            bis: Optional[str] = None, vor: Optional[str] = None,
+                            anzahl: Optional[int] = None):
     """Die veröffentlichten Programme der Dirigenten für einen Tag oder Zeitraum — für den Chorbildschirm."""
     if not online_modul.app_eingerichtet():
         raise HTTPException(status_code=409, detail="Gemeinde-App nicht eingerichtet")
     try:
-        return {"programme": await asyncio.to_thread(app_programm_modul.programme_holen, datum, von, bis)}
+        return {"programme": await asyncio.to_thread(app_programm_modul.programme_holen, datum, von, bis, vor, anzahl)}
     except (httpx.HTTPError, RuntimeError, ValueError) as e:
         log.info("Programme aus der Gemeinde-App: %s", type(e).__name__)
         raise HTTPException(status_code=502, detail=f"Gemeinde-App: {type(e).__name__}")

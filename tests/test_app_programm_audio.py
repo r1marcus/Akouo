@@ -98,3 +98,9 @@ def test_programme_holen_fuer_einen_zeitraum(app):
     r = app["anfragen"][-1]
     assert (r.url.params["von"], r.url.params["bis"]) == ("2026-12-04", "2026-12-17")
     assert "datum" not in r.url.params
+
+
+def test_programme_holen_fuers_archiv(app):
+    app_programm.programme_holen(vor="2026-12-04", anzahl=300)
+    r = app["anfragen"][-1]
+    assert (r.url.params["vor"], r.url.params["anzahl"]) == ("2026-12-04", "300")

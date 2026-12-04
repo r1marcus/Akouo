@@ -578,13 +578,15 @@ function chorbildschirm() {
             this.oben = 0;
             this.rollen();
             try {
-                const r = await fetch('/api/anzeige/auswahl?archiv=true');
+                // Auch was Akouo nie selbst geholt hat: vergangene Programme aus der App
+                const r = await fetch('/api/anzeige/auswahl?archiv=true&holen=true');
                 if (!r.ok) throw new Error();
                 const daten = await r.json();
                 if (this.ansicht !== 'auswahl' || !this.imArchiv) return;
                 this.auswahl = this.auswahl.concat(daten.programme.map(p => ({id: p.id, name: this.auswahlName(p)})));
                 this.auswahlIndex = Math.min(1, this.auswahl.length - 1);
                 if (daten.programme.length === 0) this.melden(tr('Das Archiv ist leer'));
+                else if (daten.offline) this.melden(tr('Gemeinde-App nicht erreichbar – gespeicherter Stand'));
             } catch (e) {
                 this.melden(tr('Akouo nicht erreichbar'));
             }

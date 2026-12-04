@@ -389,10 +389,18 @@ ARCHIV_MAX = 300
 
 async def _app_programme_bereich(von: date, bis: date) -> Optional[list]:
     """Die veröffentlichten Programme von–bis — oder None ohne App (offline, nicht eingerichtet)."""
+    return await _app_programme_abfragen({"von": von.isoformat(), "bis": bis.isoformat()})
+
+
+async def _app_programme_archiv(vor: date) -> Optional[list]:
+    """Die letzten veröffentlichten Programme vor einem Tag — oder None ohne App."""
+    return await _app_programme_abfragen({"vor": vor.isoformat(), "anzahl": ARCHIV_MAX})
+
+
+async def _app_programme_abfragen(params: dict) -> Optional[list]:
     try:
         async with httpx.AsyncClient(timeout=15.0) as client:
-            r = await client.get(f"{AUDIO_SERVICE_URL}/api/online/programme",
-                                 params={"von": von.isoformat(), "bis": bis.isoformat()})
+            r = await client.get(f"{AUDIO_SERVICE_URL}/api/online/programme", params=params)
         if r.status_code != 200:
             _log.info("Programme aus der App: Audio-Dienst antwortet %s", r.status_code)
             return None
@@ -419,6 +427,12 @@ async def auswahl(holen: bool = False, archiv: bool = False,
     heute = date.today()
     offline = None
     zurueckgezogen: set[int] = set()
+    if holen and archiv:
+        roh = await _app_programme_archiv(heute)
+        offline = roh is None
+        for eintrag in roh or []:
+            if isinstance(eintrag, dict) and eintrag.get("id") is not None:
+                await _app_speichern(db, eintrag)
     if holen and not archiv:
         bis = heute + timedelta(days=VORAUS_TAGE)
         roh = await _app_programme_bereich(heute, bis)
@@ -437,7 +451,8 @@ async def auswahl(holen: bool = False, archiv: bool = False,
     vergangen = [(p, t) for p, t in alle if t is not None and t < heute]
     if archiv:
         vergangen.sort(key=lambda x: (x[1], x[0].zeit or ""), reverse=True)
-        return {"programme": [{**_kurz(p), "tag": t.isoformat()} for p, t in vergangen[:ARCHIV_MAX]]}
+        return {"programme": [{**_kurz(p), "tag": t.isoformat()} for p, t in vergangen[:ARCHIV_MAX]],
+                "offline": offline}
     kommend = [(p, t or heute) for p, t in alle if t is None or t >= heute]
     kommend.sort(key=lambda x: (x[1], x[0].zeit or "99:99"))
     am_heute = [p for p, t in kommend if t == heute]
