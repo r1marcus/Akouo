@@ -42,6 +42,7 @@ from segment_exporter import export_segment
 from boundaries import refine as refine_boundaries, envelope as level_envelope
 import automode as automode_modul
 import programm as programm_modul
+import sprecher as sprecher_modul
 from automode import AutoModus
 from insights import analyse as analyse_segment, transcript_slice
 from nas_client import NASClient
@@ -932,6 +933,27 @@ async def uploads_nas_push(req: NasPushRequest):
     if result.get("uploaded_at") is not None:
         result["uploaded_at"] = result["uploaded_at"].isoformat()
     return result
+
+
+class SprecherRequest(BaseModel):
+    wav_path: str
+    start_seconds: float
+    dauer_seconds: float
+
+
+@app.post("/api/session/sprecher")
+async def sprecher_erkennen(req: SprecherRequest):
+    """Wer spricht in diesem Ausschnitt? Stimmvergleich mit den bekannten Predigern."""
+    p = pathlib.Path(req.wav_path)
+    if p.suffix.lower() != ".wav" or not p.is_file():
+        raise HTTPException(status_code=404, detail="wav_path not found")
+    dauer = max(20.0, min(req.dauer_seconds, 300.0))
+    return await asyncio.to_thread(sprecher_modul.erkennen, str(p), req.start_seconds, dauer)
+
+
+@app.get("/api/session/sprecher")
+async def sprecher_status():
+    return {"eingerichtet": sprecher_modul.eingerichtet()}
 
 
 class NasLoeschenRequest(BaseModel):

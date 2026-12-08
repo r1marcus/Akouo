@@ -453,6 +453,28 @@ class AnzeigeProtokoll(Base):
     punkt_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
+class SprecherErkennung(Base):
+    """Wer eine Predigt hält — am Stimmklang erkannt, während der Aufnahme.
+
+    Ein Eintrag je Predigt-Marker. `name` steht nur bei einem sicheren Treffer; dann ist er
+    auch der Sprecher des Tracks (SegmentInsight.speaker), solange niemand ihn von Hand
+    gesetzt hat. `kandidat` ist der beste Treffer, auch wenn er nicht sicher war."""
+    __tablename__ = "sprecher_erkennung"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+    marker_id: Mapped[int] = mapped_column(Integer, nullable=False, unique=True)
+    name: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    kandidat: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    aehnlichkeit: Mapped[Optional[float]] = mapped_column(sa_Float, nullable=True)
+    zweit: Mapped[Optional[float]] = mapped_column(sa_Float, nullable=True)
+    versuche: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Bis zu welcher Länge der Predigt (s) schon geprüft wurde
+    geprueft_bis_s: Mapped[float] = mapped_column(sa_Float, nullable=False, default=0.0)
+    fehler: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    am: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False)
+
+
 class AppRueckmeldung(Base):
     """Ausgang der Rückmeldungen an die App: je Aufnahme und App-Programm eine Zeile.
 

@@ -39,6 +39,15 @@
                     {{ t("Modus") }}: <span class="text-zinc-300" x-text="modus"></span>
                 </span>
             </div>
+            <div class="mt-3 rounded-xl bg-white/[0.04] px-3 py-2 text-sm" x-show="prediger" x-cloak>
+                <span class="text-zinc-500">{{ t("Prediger") }}:</span>
+                <template x-if="prediger && prediger.name">
+                    <span class="font-medium text-emerald-300" x-text="prediger.name + ' (' + tr('am Stimmklang erkannt') + ')'"></span>
+                </template>
+                <template x-if="prediger && !prediger.name">
+                    <span class="text-zinc-400" x-text="tr('noch nicht sicher') + (prediger.kandidat ? ' — ' + tr('vielleicht') + ' ' + prediger.kandidat : '')"></span>
+                </template>
+            </div>
             <div class="mt-3 rounded-xl bg-white/[0.04] px-3 py-2 text-sm" x-show="trackname" x-cloak>
                 <span class="text-zinc-500">{{ t("Trackname") }}:</span>
                 <span class="font-medium text-zinc-100" x-text="trackname"></span>
@@ -116,6 +125,7 @@ function tontechnikLiedanzeige() {
         index: 0,
         details: null,
         fehler: '',
+        prediger: null,
         _schluessel: '',
 
         get trackname() {
@@ -128,6 +138,15 @@ function tontechnikLiedanzeige() {
             this.verbinden();
             // Akouo meldet sich alle 15 s; bleibt das aus, neu verbinden.
             setInterval(() => { if (Date.now() - zuletzt > 40000) this.verbinden(); }, 5000);
+            this.predigerLaden();
+            setInterval(() => this.predigerLaden(), 20000);
+        },
+
+        async predigerLaden() {
+            try {
+                const r = await fetch('/api/anzeige/prediger');
+                if (r.ok) this.prediger = (await r.json()).erkennung;
+            } catch (e) { /* nächstes Mal */ }
         },
 
         verbinden() {

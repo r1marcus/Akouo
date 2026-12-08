@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 import automode_sync
+import prediger_erkennung
 import sprache
 from database import AsyncSessionLocal, engine, get_db
 from models import Base, ChecklistTemplate, ChecklistItem
@@ -30,8 +31,11 @@ async def lifespan(app: FastAPI):
     await typen.an_audio_dienst_schieben()
     # Überträgt erkannte Beiträge in Marker — tut nichts, solange der Automodus aus ist.
     sync = asyncio.create_task(automode_sync.schleife())
+    # Erkennt, wer predigt, und trägt es als Sprecher ein — tut nichts ohne Stimmprofile.
+    prediger = asyncio.create_task(prediger_erkennung.schleife())
     yield
     sync.cancel()
+    prediger.cancel()
 
 
 app = FastAPI(title="Akouo API", version="1.0.0", lifespan=lifespan)

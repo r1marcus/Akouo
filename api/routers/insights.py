@@ -92,7 +92,9 @@ async def create_insight(
     row.bible_refs = json.dumps(data.get("bibelstellen") or [], ensure_ascii=False)
     row.keywords = json.dumps(data.get("schlagwoerter") or [], ensure_ascii=False)
     if not row.sprecher_von_hand:
-        row.speaker = data.get("sprecher")
+        # Am Stimmklang erkannt schlägt die Vermutung aus dem Transkript
+        from prediger_erkennung import erkannt_fuer
+        row.speaker = await erkannt_fuer(db, marker_id) or data.get("sprecher")
     row.transcript = data.get("transcript")
     row.model = data.get("model")
     await db.commit()

@@ -193,3 +193,93 @@ async def test_segmente_bekommen_den_namen_aus_der_anzeige(db_session):
 
     segs = await _build_segments(sess, db_session)
     assert [(s["marker_type"], s["anzeige_titel"]) for s in segs] == [("Chorlied", "SDH 245"), ("Predigt", None)]
+
+
+# ─── Prediger am Stimmklang erkennen ─────────────────────────────────────────
+
+def test_plan_der_versuche():
+    import prediger_erkennung as pe
+    from models import SprecherErkennung
+    assert pe.plan(100.0, None) is None                         # noch zu kurz
+    start, dauer = pe.plan(200.0, None)
+    assert start == pe.VORLAUF_S and abs(start + dauer - 195.0) < 1e-6
+    unsicher = SprecherErkennung(versuche=1, geprueft_bis_s=200.0)
+    assert pe.plan(300.0, unsicher) is None                     # zu wenig Neues
+    start, dauer = pe.plan(500.0, unsicher)
+    assert (start, dauer) == (255.0, 240.0)                     # die letzten 4 Minuten
+    assert pe.plan(2000.0, SprecherErkennung(versuche=1, name="X")) is None
+    assert pe.plan(2000.0, SprecherErkennung(versuche=pe.MAX_VERSUCHE, geprueft_bis_s=0.0)) is None
+
+
+class _Antwort:
+    def __init__(self, daten, status=200):
+        self._daten, self.status_code = daten, status
+
+    def json(self):
+        return self._daten
+
+
+class _AudioDienst:
+    """Status und Erkennung des Audio-Dienstes, nachgespielt."""
+
+    def __init__(self, status, ergebnis):
+        self.status, self.ergebnis, self.anfragen = status, ergebnis, []
+
+    async def get(self, url, **kw):
+        return _Antwort(self.status)
+
+    async def post(self, url, json=None, **kw):
+        self.anfragen.append(json)
+        return _Antwort(self.ergebnis)
+
+
+@pytest.mark.asyncio
+async def test_durchgang_traegt_den_sicher_erkannten_prediger_ein(db_session):
+    import contextlib
+    import prediger_erkennung as pe
+    from models import Marker, RecordingSession, SegmentInsight, SprecherErkennung
+    from sqlalchemy import select
+
+    sess = RecordingSession(started_at=T0, wav_path="/tmp/akouo-test.wav", service_type="Sonntagmorgen",
+                            status="recording")
+    db_session.add(sess)
+    await db_session.commit()
+    for typ, ts in (("Chorlied", 10.0), ("Predigt", 100.0)):
+        db_session.add(Marker(session_id=sess.id, marker_type=typ, placed_at_ts=ts, placed_at_wall=_s(ts),
+                              start_nudge=0.0, end_nudge=0.0))
+    await db_session.commit()
+
+    @contextlib.asynccontextmanager
+    async def sitzung():
+        yield db_session
+    dienst = _AudioDienst({"state": "recording", "wav_path": "/tmp/akouo-test.wav", "elapsed_seconds": 400.0},
+                          {"status": "ok", "kandidat": "Bruder A", "aehnlichkeit": 0.81, "zweit": 0.42,
+                           "sicher": True, "name": "Bruder A"})
+    with patch.object(pe, "AsyncSessionLocal", sitzung):
+        assert await pe.durchgang(dienst) == 1
+        assert await pe.durchgang(dienst) == 0                   # erkannt: kein weiterer Versuch
+    # Ausschnitt: die letzten 4 Minuten der Predigt (100 s … 395 s)
+    assert dienst.anfragen == [{"wav_path": "/tmp/akouo-test.wav", "start_seconds": 155.0, "dauer_seconds": 240.0}]
+    e = (await db_session.execute(select(SprecherErkennung))).scalar_one()
+    ins = (await db_session.execute(select(SegmentInsight))).scalar_one()
+    assert (e.name, ins.speaker, ins.ki_gelaufen) == ("Bruder A", "Bruder A", False)
+
+
+@pytest.mark.asyncio
+async def test_handangabe_bleibt_und_unsicheres_wird_nicht_eingetragen(db_session):
+    import prediger_erkennung as pe
+    from models import Marker, SegmentInsight
+
+    m = Marker(session_id=1, marker_type="Predigt", placed_at_ts=0.0, placed_at_wall=T0)
+    db_session.add(m)
+    await db_session.commit()
+    db_session.add(SegmentInsight(session_id=1, marker_id=m.id, model="hand", speaker="Von Hand",
+                                  sprecher_von_hand=True))
+    await db_session.commit()
+    await pe.eintragen(db_session, m, "Bruder B")
+    from sqlalchemy import select
+    assert (await db_session.execute(select(SegmentInsight))).scalar_one().speaker == "Von Hand"
+
+
+def test_prediger_auf_der_liedanzeige(client):
+    assert client.get("/api/anzeige/prediger").json() == {"erkennung": None}

@@ -33,7 +33,8 @@ import chor_programm
 import einstellungen
 import typen
 from database import AsyncSessionLocal, get_db
-from models import AnzeigeProtokoll, AnzeigeVerlauf, AnzeigeZeiger, AppRueckmeldung, ChorProgramm, RecordingSession
+from models import (AnzeigeProtokoll, AnzeigeVerlauf, AnzeigeZeiger, AppRueckmeldung, ChorProgramm,
+                    RecordingSession, SprecherErkennung)
 from sprache import uebersetze
 from vorlagen import templates
 
@@ -325,6 +326,23 @@ async def punkt(programm_id: int, index: int, db: AsyncSession = Depends(get_db)
     if p is None:
         raise HTTPException(status_code=404, detail=uebersetze("Programm nicht gefunden"))
     return punkt_details(p, index)
+
+
+@router.get("/api/anzeige/prediger")
+async def prediger(db: AsyncSession = Depends(get_db)) -> dict:
+    """Der zuletzt geprüfte Prediger der laufenden Aufnahme (Stimmerkennung) — für die
+    Tontechnik-Liedanzeige. Ohne laufende Aufnahme oder ohne Versuch: leer."""
+    s = (await db.execute(select(RecordingSession).where(
+        RecordingSession.status.in_(["recording", "paused"]))
+        .order_by(RecordingSession.started_at.desc()))).scalars().first()
+    if s is None:
+        return {"erkennung": None}
+    e = (await db.execute(select(SprecherErkennung).where(SprecherErkennung.session_id == s.id)
+                          .order_by(SprecherErkennung.am.desc(), SprecherErkennung.id.desc()))).scalars().first()
+    if e is None:
+        return {"erkennung": None}
+    return {"erkennung": {"name": e.name, "kandidat": e.kandidat, "aehnlichkeit": e.aehnlichkeit,
+                          "versuche": e.versuche, "am": e.am.isoformat(timespec="seconds")}}
 
 
 class Zeiger(BaseModel):
