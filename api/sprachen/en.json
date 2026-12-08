@@ -680,5 +680,6 @@
  "Konferenz-Weiterleitung läuft": "Conference relay is running",
  "Jetzt Konferenz übertragen": "Relay conference now",
  "Übertragung beenden": "Stop relay",
- "Standard: live.example.org": "Default: live.example.org"
+ "Standard: live.example.org": "Default: live.example.org",
+ "Aufnahme starten: welcher Gottesdienst?": "Start recording: which service?"
 }

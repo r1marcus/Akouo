@@ -78,6 +78,9 @@
             showMore: false,   // "Weitere" section in the picker
             draft: {service_type: null, couple_name: '', wedding_part: 1},
             error: null,
+            // Beim Aufnahmestart: was nach der Auswahl passiert (die Aufnahme starten).
+            // Gesetzt nur von openPicker({start: true, nachher}).
+            nachAuswahl: null,
 
             init() {
                 this.load();
@@ -119,9 +122,13 @@
             isOther() {
                 return this.others.includes(this.draft.service_type);
             },
-            openPicker() {
+            openPicker(opts = {}) {
                 if (this.locked) return;
-                const c = this.current || {};
+                // Beim Aufnahmestart nichts vorauswählen: der Typ wird bewusst gewählt.
+                // Am 04.12. lief eine Gebetsstunde als „Sonstiges“, weil das vom letzten Mal
+                // noch in der Kopfzeile stand.
+                const c = opts.start ? {} : (this.current || {});
+                this.nachAuswahl = opts.start && typeof opts.nachher === 'function' ? opts.nachher : null;
                 this.draft = {
                     service_type: c.service_type || null,
                     couple_name: c.couple_name || '',
@@ -154,6 +161,13 @@
                                     wedding_part: d.wedding_part, thema: d.thema};
                     this.pickerOpen = false;
                     window.dispatchEvent(new CustomEvent('service:changed', {detail: d}));
+                    if (this.nachAuswahl) {
+                        // Aufnahmestart: gleich aufnehmen, nicht zur Checkliste springen
+                        const weiter = this.nachAuswahl;
+                        this.nachAuswahl = null;
+                        await weiter(this.current);
+                        return;
+                    }
                     // Picking a service starts the run: the checklist is the next step, the
                     // dashboard comes after it. Already on the checklist → stay and reload it.
                     window.location.href = '/checkliste';
@@ -659,16 +673,7 @@
                 </button>
             </div>
 
-            <nav class="w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1 text-sm">
-                {% for href, label in [("/checkliste", "Checkliste"), ("/", "Dashboard"), ("/tontechnik-liedanzeige", "Liedanzeige"), ("/archiv", "Archiv"), ("/settings", "Einstellungen")] %}
-                <a href="{{ href }}"
-                   class="px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors
-                          {% if path == href %}bg-white/10 text-zinc-100{% else %}text-zinc-400 hover:text-zinc-100 hover:bg-white/5{% endif %}">
-                    {{ t(label) }}{% if href == "/checkliste" %}<span x-data="checklisteFertig()" x-show="fertig" x-cloak
-                        class="ml-1 text-emerald-400" title="{{ t('Alles erledigt') }}" aria-label="{{ t('Alles erledigt') }}">✓</span>{% endif %}
-                </a>
-                {% endfor %}
-            </nav>
+            {% include "partials/navigation.html" %}
         </div>
     </header>
     <main class="{% block breite %}max-w-5xl{% endblock %} mx-auto px-4 sm:px-6 py-6 sm:py-8">

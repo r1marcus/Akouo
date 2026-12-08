@@ -28,7 +28,9 @@
         </svg>
     </button>
 
-    {# Die Oberfläche mit den Funktionen — auf dem Handy von unten, sonst in der Mitte #}
+    {# Die Oberfläche mit den Funktionen — auf dem Handy von unten, sonst in der Mitte.
+       An <body> gehängt: die Kopfzeile hat backdrop-blur, darin wäre „fixed“ nur so groß wie sie. #}
+    <template x-teleport="body">
     <div x-show="offen" x-cloak x-transition.opacity @click.self="offen = false"
          class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
         <div class="w-full max-w-lg rounded-3xl border border-white/10 bg-zinc-900 p-5 shadow-2xl" role="dialog"
@@ -60,4 +62,5 @@
             </div>
         </div>
     </div>
+    </template>
 </nav>

@@ -20,11 +20,13 @@ function dashboard() {
             catch (_) { return tr('Fehler') + ' ' + xhr.status; }
         },
 
-        // Starts recording with the service selected in the header — no dialog.
-        async startSession() {
+        // Erst den Gottesdienst wählen (Fenster, ohne Vorauswahl), dann aufnehmen.
+        startSession() {
+            Alpine.store('service').openPicker({start: true, nachher: (c) => this._aufnehmen(c)});
+        },
+
+        async _aufnehmen(c) {
             const svc = Alpine.store('service');
-            if (!svc.current) { svc.openPicker(); return; }
-            const c = svc.current;
             try {
                 const resp = await fetch('/api/sessions/start', {
                     method: 'POST',
