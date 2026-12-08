@@ -400,6 +400,9 @@ class ChorProgramm(Base):
     # Das ganze Programm für die Automatik (JSON: typ, titel, index) — auch die Punkte, die
     # der Chorbildschirm nicht zeigt (Predigt, Gedicht …). Nur bei App-Programmen.
     ablauf: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    # Das App-Programm, wie die App es geschickt hat (JSON) — mit allen Angaben je Punkt
+    # (Notizen, Beschreibung, Mitwirkende …) für die Tontechnik-Liedanzeige.
+    roh: Mapped[Optional[str]] = mapped_column(String, nullable=True)
 
 
 class AnzeigeVerlauf(Base):
@@ -430,6 +433,24 @@ class AnzeigeZeiger(Base):
     app_programm_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     punkt_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     am: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False, index=True)
+
+
+class AnzeigeProtokoll(Base):
+    """Was am Chorbildschirm zu sehen war, ab wann — ein Eintrag je Änderung des Inhalts.
+
+    Daraus bekommen die Tracks ihre Namen: Ein Track heißt nach dem, was während seiner
+    Zeit am längsten am Chorbildschirm stand (anzeige_titel.py). `am` ist Ortszeit wie
+    Marker.placed_at_wall. `text` ist leer, wenn nichts Benennbares zu sehen war (Uhr,
+    Modus, Programmauswahl, leerer Bildschirm) — auch das beendet den vorigen Inhalt."""
+    __tablename__ = "anzeige_protokoll"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    am: Mapped[datetime] = mapped_column(DateTime, default=datetime.now, nullable=False, index=True)
+    ansicht: Mapped[str] = mapped_column(String, nullable=False)
+    modus: Mapped[Optional[str]] = mapped_column(String, nullable=True)
+    text: Mapped[str] = mapped_column(String, nullable=False, default="")
+    programm_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    punkt_index: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class AppRueckmeldung(Base):

@@ -86,7 +86,8 @@ async def create_insight(
         row = SegmentInsight(session_id=session_id, marker_id=marker_id)
         db.add(row)
     if not row.titel_von_hand:
-        row.title = data.get("titel")
+        # Was am Chorbildschirm stand, schlägt die Vermutung aus dem Transkript
+        row.title = segment.get("anzeige_titel") or data.get("titel")
     row.summary = data.get("zusammenfassung")
     row.bible_refs = json.dumps(data.get("bibelstellen") or [], ensure_ascii=False)
     row.keywords = json.dumps(data.get("schlagwoerter") or [], ensure_ascii=False)

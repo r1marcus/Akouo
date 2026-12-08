@@ -139,7 +139,7 @@ async def export_check(session_id: int, ids: str = "", station: Optional[bool] =
             "dauer_s": seg["duration_seconds"],
             "datei": mp3_dateiname(session, seg, typ),
             "nas_datei": nas_datei,
-            "titel": (insight.title or "") if insight else "",
+            "titel": ((insight.title or "") if insight else "") or seg.get("anzeige_titel") or "",
             "sprecher": (insight.speaker or "") if insight else "",
             "ki": insight is not None and insight.ki_gelaufen,
             "online_titel": eintrag["recording"]["title"] if eintrag else None,

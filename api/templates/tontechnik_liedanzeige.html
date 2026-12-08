@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{#
+  Tontechnik-Liedanzeige: was am Chorbildschirm steht, am Platz der Tontechnik.
+
+  Links der Chorbildschirm selbst, als Spiegel (/anzeige?spiegel=1 — sendet nichts, nimmt
+  keine Tasten an). Rechts, sobald der Dirigent ein Programm offen hat, alles zu dem Punkt,
+  auf dem er steht: Art, Titel, Mitwirkende, Lied, Notizen … aus der Gemeinde-App. Und der
+  Name, den der Track danach bekommt — Akouo benennt die Tracks nach dem, was hier steht.
+#}
+
+{% block breite %}max-w-7xl{% endblock %}
+
+{% block content %}
+<div x-data="tontechnikLiedanzeige()" x-init="starten()" class="space-y-4">
+
+    <section class="card">
+        <div class="eyebrow">{{ t("Liedanzeige") }}</div>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-zinc-100">{{ t("Was der Chor gerade sieht") }}</h1>
+        <p class="mt-2 text-sm text-zinc-500">
+            {{ t("Die Tracks der Aufnahme heißen nach dem, was hier am längsten zu sehen war.") }}
+        </p>
+    </section>
+
+    <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+
+        {# ── Spiegel des Chorbildschirms ─────────────────────────────── #}
+        <section class="card p-3 sm:p-3">
+            <div class="relative w-full overflow-hidden rounded-xl border border-white/10 bg-white" style="aspect-ratio: 16 / 9">
+                <iframe src="/anzeige?spiegel=1" title="{{ t('Chorbildschirm') }}" tabindex="-1"
+                        class="absolute inset-0 h-full w-full border-0 pointer-events-none"></iframe>
+            </div>
+            <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <span class="inline-flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full" :class="verbunden ? 'bg-emerald-400' : 'bg-amber-400'"></span>
+                    <span class="text-zinc-400" x-text="verbunden ? tr('Live verbunden') : tr('Verbinde …')"></span>
+                </span>
+                <span class="text-zinc-500" x-show="modus" x-cloak>
+                    {{ t("Modus") }}: <span class="text-zinc-300" x-text="modus"></span>
+                </span>
+            </div>
+            <div class="mt-3 rounded-xl bg-white/[0.04] px-3 py-2 text-sm" x-show="trackname" x-cloak>
+                <span class="text-zinc-500">{{ t("Trackname") }}:</span>
+                <span class="font-medium text-zinc-100" x-text="trackname"></span>
+            </div>
+        </section>
+
+        {# ── Details zum Programmpunkt ───────────────────────────────── #}
+        <section class="card space-y-4">
+            <template x-if="!programm">
+                <div class="text-sm text-zinc-500">
+                    <p x-show="ansicht === 'text' && text" x-cloak>
+                        {{ t("Angezeigt") }}: <span class="text-zinc-200" x-text="text"></span>
+                    </p>
+                    <p>{{ t("Kein Programm offen. Öffnet der Dirigent eines (F8), stehen hier alle Angaben zum aktuellen Punkt.") }}</p>
+                </div>
+            </template>
+
+            <template x-if="programm">
+                <div class="space-y-4">
+                    <div>
+                        <div class="eyebrow" x-text="programm.name"></div>
+                        <div class="mt-1 text-xs text-zinc-500" x-show="details" x-cloak
+                             x-text="details ? trf('Punkt {i} von {n}', {i: details.index + 1, n: details.anzahl}) : ''"></div>
+                        <h2 class="mt-1 text-xl font-semibold text-zinc-100"
+                            x-text="details ? details.anzeige : (programm.punkte[index] || {}).kurz"></h2>
+                        <p class="mt-1 text-xs text-amber-300" x-show="ansicht !== 'programm'" x-cloak>
+                            {{ t("Am Chorbildschirm ist gerade etwas anderes zu sehen.") }}
+                        </p>
+                    </div>
+
+                    <p class="text-sm text-red-300" x-show="fehler" x-cloak x-text="fehler"></p>
+
+                    <dl class="divide-y divide-white/5 rounded-xl bg-white/[0.03]" x-show="details && details.felder.length" x-cloak>
+                        <template x-for="f in (details ? details.felder : [])" :key="f.name">
+                            <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 px-3 py-2 text-sm">
+                                <dt class="text-zinc-500" x-text="f.name"></dt>
+                                <dd class="text-zinc-100 whitespace-pre-line break-words" x-text="f.wert"></dd>
+                            </div>
+                        </template>
+                    </dl>
+                    <p class="text-xs text-zinc-500" x-show="details && programm.herkunft !== 'app'" x-cloak>
+                        {{ t("Programm aus einer PDF — weitere Angaben gibt es nur bei Programmen aus der Gemeinde-App.") }}
+                    </p>
+
+                    <div class="text-sm" x-show="details && details.naechster" x-cloak>
+                        <span class="text-zinc-500">{{ t("Danach") }}:</span>
+                        <span class="text-zinc-300" x-text="details ? details.naechster : ''"></span>
+                    </div>
+
+                    {# Das ganze Programm zur Orientierung #}
+                    <ol class="max-h-80 overflow-y-auto rounded-xl border border-white/5 text-sm">
+                        <template x-for="(p, i) in programm.punkte" :key="i">
+                            <li class="flex gap-2 px-3 py-1.5"
+                                :class="i === index ? 'bg-emerald-500/15 text-emerald-100' : 'text-zinc-400'">
+                                <span class="w-6 shrink-0 text-right tabular-nums text-zinc-600" x-text="i + 1"></span>
+                                <span class="min-w-0 truncate" x-text="p.kurz"></span>
+                            </li>
+                        </template>
+                    </ol>
+                </div>
+            </template>
+        </section>
+    </div>
+</div>
+
+<script>
+function tontechnikLiedanzeige() {
+    let quelle = null, zuletzt = 0;
+    return {
+        verbunden: false,
+        ansicht: null,
+        modus: '',
+        text: '',
+        programm: null,
+        index: 0,
+        details: null,
+        fehler: '',
+        _schluessel: '',
+
+        get trackname() {
+            if (this.ansicht === 'programm' && this.details) return this.details.trackname;
+            if (this.ansicht === 'text') return this.text;
+            return '';
+        },
+
+        starten() {
+            this.verbinden();
+            // Akouo meldet sich alle 15 s; bleibt das aus, neu verbinden.
+            setInterval(() => { if (Date.now() - zuletzt > 40000) this.verbinden(); }, 5000);
+        },
+
+        verbinden() {
+            if (quelle) quelle.close();
+            quelle = new EventSource('/api/anzeige/ereignisse');
+            zuletzt = Date.now();
+            const lebt = () => { zuletzt = Date.now(); this.verbunden = true; };
+            quelle.onopen = lebt;
+            quelle.addEventListener('stand', e => { lebt(); this.uebernehmen(JSON.parse(e.data).stand); });
+            quelle.addEventListener('einstellungen', lebt);
+            quelle.addEventListener('puls', lebt);
+            quelle.onerror = () => { this.verbunden = false; };
+        },
+
+        uebernehmen(s) {
+            if (!s) return;
+            this.ansicht = s.ansicht || null;
+            this.modus = s.modus || '';
+            this.text = (Array.isArray(s.zeilen) ? s.zeilen : []).filter(z => (z || '').trim()).join(' · ');
+            const p = s.programm && Array.isArray(s.programm.punkte) ? s.programm : null;
+            this.programm = p;
+            this.index = p ? Math.min(Math.max(s.index || 0, 0), p.punkte.length - 1) : 0;
+            if (p) this.detailsLaden(p.id, this.index); else { this.details = null; this._schluessel = ''; }
+        },
+
+        async detailsLaden(id, index) {
+            const schluessel = id + ':' + index;
+            if (schluessel === this._schluessel) return;
+            this._schluessel = schluessel;
+            this.fehler = '';
+            try {
+                const r = await fetch(`/api/anzeige/programme/${id}/punkte/${index}`);
+                const d = await r.json();
+                if (schluessel !== this._schluessel) return;   // inzwischen weitergeblättert
+                if (!r.ok) throw new Error(d.detail || r.status);
+                this.details = d;
+            } catch (e) {
+                if (schluessel !== this._schluessel) return;
+                this.details = null;
+                this.fehler = tr('Angaben zum Punkt nicht geladen') + ': ' + e.message;
+            }
+        },
+    };
+}
+</script>
+{% endblock %}

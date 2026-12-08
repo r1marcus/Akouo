@@ -27,12 +27,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+import anzeige_titel
 import app_programm
 import chor_programm
 import einstellungen
 import typen
 from database import AsyncSessionLocal, get_db
-from models import AnzeigeVerlauf, AnzeigeZeiger, AppRueckmeldung, ChorProgramm, RecordingSession
+from models import AnzeigeProtokoll, AnzeigeVerlauf, AnzeigeZeiger, AppRueckmeldung, ChorProgramm, RecordingSession
 from sprache import uebersetze
 from vorlagen import templates
 
@@ -60,7 +61,15 @@ def _kennung(cfg: dict) -> str:
 async def anzeige_seite(request: Request, db: AsyncSession = Depends(get_db)):
     cfg = _einstellungen_fuer_seite(await einstellungen.alle_lesen(db))
     return templates.TemplateResponse(
-        "anzeige.html", {"request": request, "einstellungen": cfg, "kennung": _kennung(cfg)})
+        "anzeige.html", {"request": request, "einstellungen": cfg, "kennung": _kennung(cfg),
+                         "spiegel": request.query_params.get("spiegel") == "1"})
+
+
+@router.get("/tontechnik-liedanzeige", response_class=HTMLResponse, include_in_schema=False)
+async def tontechnik_liedanzeige(request: Request):
+    """Für den Platz der Tontechnik: der Chorbildschirm als Spiegel, daneben alle Angaben
+    zum Programmpunkt, auf dem der Dirigent steht."""
+    return templates.TemplateResponse("tontechnik_liedanzeige.html", {"request": request})
 
 
 # ─── Gemeinsamer Bildschirmstand ─────────────────────────────────────────────
@@ -133,11 +142,34 @@ async def stand_lesen() -> dict:
 
 
 @router.post("/api/anzeige/stand")
-async def stand_setzen(m: StandMeldung) -> dict:
+async def stand_setzen(m: StandMeldung, db: AsyncSession = Depends(get_db)) -> dict:
     if len(json.dumps(m.stand, ensure_ascii=False)) > STAND_MAX_BYTES:
         raise HTTPException(status_code=413, detail=uebersetze("Die Datei ist zu groß"))
     angenommen = bildschirm.setzen(m.stand, m.quelle[:64], m.folge)
+    if angenommen:
+        await protokollieren(db, m.stand)
     return {"version": bildschirm.version, "angenommen": angenommen}
+
+
+_zuletzt_protokolliert: Optional[tuple] = None
+
+
+async def protokollieren(db: AsyncSession, stand: dict) -> None:
+    """Hält fest, was jetzt am Chorbildschirm zu sehen ist — nur wenn sich der Inhalt
+    ändert (der Dirigent blättert, tippt, schaltet auf die Uhr). Daraus heißen die Tracks;
+    scheitert es, zeigt der Bildschirm trotzdem weiter an."""
+    global _zuletzt_protokolliert
+    i = anzeige_titel.inhalt(stand)
+    schluessel = (i["ansicht"] if not i["text"] else "", i["text"], i["programm_id"], i["punkt_index"])
+    if schluessel == _zuletzt_protokolliert:
+        return
+    try:
+        db.add(AnzeigeProtokoll(am=datetime.now(), **i))
+        await db.commit()
+        _zuletzt_protokolliert = schluessel
+    except SQLAlchemyError as fehler:
+        await db.rollback()
+        _log.warning("Anzeige-Protokoll: %s", type(fehler).__name__)
 
 
 async def _kennung_lesen() -> Optional[str]:
@@ -223,6 +255,76 @@ async def programm_hochladen(datei: UploadFile = File(...), db: AsyncSession = D
     await db.commit()
     await db.refresh(p)
     return _voll(p)
+
+
+# Was die Tontechnik-Liedanzeige zu einem Punkt zeigt — in dieser Reihenfolge.
+DETAIL_FELDER = (
+    ("art", "Art"), ("titel", "Titel"), ("ensemble", "Ensemble"), ("mitwirkende", "Mitwirkende"),
+    ("zusatz", "Zusatz auf der Anzeige"), ("liednummer", "Lied"), ("dauer", "Dauer"),
+    ("beschreibung", "Beschreibung"), ("notizen", "Notizen"),
+)
+
+
+def _dauer(sekunden) -> str:
+    try:
+        s = int(sekunden or 0)
+    except (TypeError, ValueError):
+        return ""
+    return f"{s // 60}:{s % 60:02d} min" if s > 0 else ""
+
+
+def punkt_details(p: ChorProgramm, index: int) -> dict:
+    """Alles zu einem Punkt des offenen Programms: was angezeigt wird und — bei einem
+    App-Programm — was der Dirigent dazu eingetragen hat."""
+    punkte = json.loads(p.punkte or "[]")
+    if not 0 <= index < len(punkte):
+        raise HTTPException(status_code=404, detail=uebersetze("Programmpunkt nicht gefunden"))
+    punkt = punkte[index]
+    werte: dict[str, str] = {"art": punkt.get("typ") or "", "titel": punkt.get("titel") or ""}
+    if (p.herkunft or "pdf") == "app" and p.roh:
+        roh = json.loads(p.roh)
+        app_punkt = next((x for x in roh.get("punkte") or []
+                          if isinstance(x, dict) and x.get("id") == punkt.get("id")), None)
+        if app_punkt:
+            stueck = app_punkt.get("stueck") if isinstance(app_punkt.get("stueck"), dict) else {}
+            nummer = " ".join(str(v) for v in (app_punkt.get("sammlung") or stueck.get("sammlung"),
+                                               app_punkt.get("nummer") or stueck.get("nummer")) if v)
+            if stueck.get("titel") and stueck.get("titel") != app_punkt.get("titel"):
+                nummer = f"{nummer} – {stueck['titel']}" if nummer else stueck["titel"]
+            werte.update({
+                "art": app_punkt.get("art") or werte["art"],
+                "titel": app_punkt.get("titel") or werte["titel"],
+                "ensemble": app_punkt.get("ensemble") or "",
+                "mitwirkende": app_punkt.get("mitwirkende") or "",
+                "zusatz": app_punkt.get("zusatz") or "",
+                "liednummer": nummer,
+                "dauer": _dauer(app_punkt.get("dauer_s")),
+                "beschreibung": app_punkt.get("beschreibung") or "",
+                "notizen": app_punkt.get("notizen") or "",
+            })
+            for feld in ("hinweis", "besetzung"):
+                if stueck.get(feld):
+                    werte["liednummer"] = f"{werte['liednummer']} ({stueck[feld]})".strip()
+    felder = [{"name": uebersetze(name), "wert": str(werte[k]).strip()}
+              for k, name in DETAIL_FELDER if str(werte.get(k) or "").strip()]
+    return {
+        "programm": {"id": p.id, "name": p.name, "herkunft": p.herkunft or "pdf",
+                     "datum": p.datum.isoformat() if p.datum else None, "zeit": p.zeit},
+        "index": index, "anzahl": len(punkte),
+        "anzeige": punkt.get("voll") or punkt.get("kurz") or "",
+        "trackname": anzeige_titel.punkt_titel(punkt),
+        "felder": felder,
+        "naechster": (punkte[index + 1].get("voll") or punkte[index + 1].get("kurz") or "")
+                     if index + 1 < len(punkte) else None,
+    }
+
+
+@router.get("/api/anzeige/programme/{programm_id}/punkte/{index}")
+async def punkt(programm_id: int, index: int, db: AsyncSession = Depends(get_db)) -> dict:
+    p = await db.get(ChorProgramm, programm_id)
+    if p is None:
+        raise HTTPException(status_code=404, detail=uebersetze("Programm nicht gefunden"))
+    return punkt_details(p, index)
 
 
 class Zeiger(BaseModel):
@@ -313,7 +415,7 @@ async def _app_speichern(db: AsyncSession, roh: dict) -> tuple[ChorProgramm, boo
                                                     ChorProgramm.app_id == app_id))
     p = q.scalars().first()
     geaendert = str(roh.get("geaendert") or "")
-    if p is not None and p.app_geaendert == geaendert:
+    if p is not None and p.app_geaendert == geaendert and p.roh:
         return p, False
     arten = typen.aktuell.beitragsarten
     try:
@@ -325,6 +427,7 @@ async def _app_speichern(db: AsyncSession, roh: dict) -> tuple[ChorProgramm, boo
         "punkte": json.dumps(app_programm.anzeige_punkte(roh, arten), ensure_ascii=False),
         "ablauf": json.dumps(app_programm.ablauf(roh, arten), ensure_ascii=False),
         "app_geaendert": geaendert, "datum": tag, "zeit": str(roh.get("zeit") or "")[:5] or None,
+        "roh": json.dumps(roh, ensure_ascii=False),
     }
     if p is None:
         p = ChorProgramm(herkunft="app", app_id=app_id, **werte)
