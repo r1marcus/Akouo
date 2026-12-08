@@ -9,10 +9,11 @@ from sqlalchemy import select
 
 import automode_sync
 import prediger_erkennung
+import konferenz as konferenz_steuerung
 import sprache
 from database import AsyncSessionLocal, engine, get_db
 from models import Base, ChecklistTemplate, ChecklistItem
-from routers import recordings, health, settings, streaming, checklists, sessions, segments, uploads, service, insights, konfiguration, dienste, vermeldungen, export_check, spur, anzeige, uebersetzung
+from routers import recordings, health, settings, streaming, checklists, sessions, segments, uploads, service, insights, konfiguration, dienste, vermeldungen, export_check, spur, anzeige, uebersetzung, konferenz
 import typen
 
 BASE_DIR = Path(__file__).parent
@@ -33,9 +34,12 @@ async def lifespan(app: FastAPI):
     sync = asyncio.create_task(automode_sync.schleife())
     # Erkennt, wer predigt, und trägt es als Sprecher ein — tut nichts ohne Stimmprofile.
     prediger = asyncio.create_task(prediger_erkennung.schleife())
+    # Startet und stoppt die Konferenz-Weiterleitung nach ihren Zeitfenstern
+    konferenz_takt = asyncio.create_task(konferenz_steuerung.schleife())
     yield
     sync.cancel()
     prediger.cancel()
+    konferenz_takt.cancel()
 
 
 app = FastAPI(title="Akouo API", version="1.0.0", lifespan=lifespan)
@@ -108,6 +112,7 @@ app.include_router(export_check.router)
 app.include_router(spur.router)
 app.include_router(anzeige.router)
 app.include_router(uebersetzung.router)
+app.include_router(konferenz.router)
 
 
 @app.get("/favicon.ico", include_in_schema=False)

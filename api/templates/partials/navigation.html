@@ -1,0 +1,53 @@
+{#
+  Navigation in der Kopfzeile: Checkliste und Dashboard direkt, alles Weitere hinter
+  „Weitere“ — so bleibt die Kopfzeile auf dem Tablet einzeilig, auch wenn Funktionen dazukommen.
+#}
+{% set weitere = [
+    ("/tontechnik-liedanzeige", "Liedanzeige", "Was der Chor gerade sieht"),
+    ("/konferenz", "Konferenz", "Fremden Stream weitergeben"),
+    ("/archiv", "Archiv", "Frühere Aufnahmen"),
+    ("/settings", "Einstellungen", "Geräte, Kanäle, Vorlagen"),
+] %}
+{% set in_weitere = path in weitere | map(attribute=0) | list %}
+<nav x-data="{ offen: false }" @keydown.escape.window="offen = false"
+     class="w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1 text-sm">
+    {% for href, label in [("/checkliste", "Checkliste"), ("/", "Dashboard")] %}
+    <a href="{{ href }}"
+       class="px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors
+              {% if path == href %}bg-white/10 text-zinc-100{% else %}text-zinc-400 hover:text-zinc-100 hover:bg-white/5{% endif %}">
+        {{ t(label) }}{% if href == "/checkliste" %}<span x-data="checklisteFertig()" x-show="fertig" x-cloak
+            class="ml-1 text-emerald-400" title="{{ t('Alles erledigt') }}" aria-label="{{ t('Alles erledigt') }}">✓</span>{% endif %}
+    </a>
+    {% endfor %}
+    <button type="button" @click="offen = !offen" :aria-expanded="offen" aria-haspopup="dialog"
+            class="inline-flex items-center gap-1 px-2.5 sm:px-3 py-1.5 rounded-lg transition-colors
+                   {% if in_weitere %}bg-white/10 text-zinc-100{% else %}text-zinc-400 hover:text-zinc-100 hover:bg-white/5{% endif %}">
+        {{ t("Weitere") }}
+        <svg class="w-3.5 h-3.5" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6l4 4 4-4"/>
+        </svg>
+    </button>
+
+    {# Die Oberfläche mit den Funktionen — auf dem Handy von unten, sonst in der Mitte #}
+    <div x-show="offen" x-cloak x-transition.opacity @click.self="offen = false"
+         class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div class="w-full max-w-lg rounded-3xl border border-white/10 bg-zinc-900 p-5 shadow-2xl" role="dialog"
+             aria-label="{{ t('Weitere') }}">
+            <div class="flex items-center justify-between">
+                <h2 class="text-lg font-semibold">{{ t("Weitere") }}</h2>
+                <button type="button" @click="offen = false" class="w-10 h-10 rounded-full bg-white/5 text-zinc-400 hover:text-zinc-100"
+                        aria-label="{{ t('Schließen') }}">✕</button>
+            </div>
+            <div class="mt-4 grid gap-2 sm:grid-cols-2">
+                {% for href, label, hinweis in weitere %}
+                <a href="{{ href }}"
+                   class="block rounded-2xl border px-4 py-3 transition-colors
+                          {% if path == href %}border-sky-400/40 bg-sky-500/10{% else %}border-white/10 bg-white/[0.03] hover:bg-white/[0.07]{% endif %}">
+                    <span class="block text-base font-medium text-zinc-100">{{ t(label) }}</span>
+                    <span class="block text-xs text-zinc-500">{{ t(hinweis) }}</span>
+                </a>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</nav>

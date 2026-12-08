@@ -236,9 +236,10 @@ async def start_streaming(request: Request, db: AsyncSession = Depends(get_db)):
                 json=payload,
             )
             if response.status_code != 200:
+                detail = response.json().get("detail")
                 raise HTTPException(
                     status_code=response.status_code,
-                    detail=response.json().get("detail"),
+                    detail=uebersetze(detail) if isinstance(detail, str) else detail,
                 )
             data = response.json()
         except httpx.ConnectError:
@@ -257,9 +258,10 @@ async def stop_streaming(request: Request):
         try:
             response = await client.post(f"{STREAMING_SERVICE_URL}/api/streaming/stop")
             if response.status_code != 200:
+                detail = response.json().get("detail")
                 raise HTTPException(
                     status_code=response.status_code,
-                    detail=response.json().get("detail"),
+                    detail=uebersetze(detail) if isinstance(detail, str) else detail,
                 )
             data = response.json()
         except httpx.ConnectError:

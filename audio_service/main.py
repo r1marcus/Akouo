@@ -43,6 +43,7 @@ from boundaries import refine as refine_boundaries, envelope as level_envelope
 import automode as automode_modul
 import programm as programm_modul
 import sprecher as sprecher_modul
+from konferenz import Konferenz
 from automode import AutoModus
 from insights import analyse as analyse_segment, transcript_slice
 from nas_client import NASClient
@@ -55,6 +56,7 @@ async def lifespan(app: FastAPI):
     monitor = asyncio.create_task(continuous_recorder.monitor_input())
     yield
     monitor.cancel()
+    await konferenz.stoppen()
     await telefon.stoppe()   # auflegen, statt die Konferenz mit einem toten Teilnehmer zu belassen
     # Die WAV-Kopfzeile schreiben, BEVOR der Eingang zugeht. Ohne das steht beim
     # Entladen des Dienstes waehrend einer Aufnahme nframes=0 im Kopf — die Daten sind
@@ -76,6 +78,9 @@ log = logging.getLogger(__name__)
 continuous_recorder = ContinuousRecorder()  # Phase 4
 stream_adapter = StreamAdapter()            # Phase 4
 telefon = TelefonAdapter()                  # Stream-Mix in die Telefonkonferenz
+# Fremden Stream (Konferenz) auf den eigenen weitergeben — der eigene hat Vorrang
+konferenz = Konferenz(ziel=lambda: config.stream_url,
+                      eigener_stream_laeuft=lambda: stream_adapter.status()["status"] == "streaming")
 auto_modus = AutoModus(continuous_recorder)  # erkennt Beiträge, schreibt aber nichts
 nas_client = NASClient(config)              # Phase 7
 transcriber = LiveTranscriber()             # live transcription
@@ -935,6 +940,25 @@ async def uploads_nas_push(req: NasPushRequest):
     return result
 
 
+class KonferenzRequest(BaseModel):
+    quelle: str
+
+
+@app.post("/api/konferenz/start")
+async def konferenz_starten(req: KonferenzRequest):
+    return await konferenz.starten(req.quelle)
+
+
+@app.post("/api/konferenz/stop")
+async def konferenz_stoppen():
+    return await konferenz.stoppen()
+
+
+@app.get("/api/konferenz/status")
+async def konferenz_status():
+    return konferenz.status()
+
+
 class SprecherRequest(BaseModel):
     wav_path: str
     start_seconds: float
@@ -985,6 +1009,9 @@ async def streaming_start(req: StreamStartRequest):
     Beide laufen unabhängig. Fällt einer aus, läuft der andere trotzdem — ein Fehler
     kommt nur zurück, wenn gar nichts gestartet ist."""
     target = req.stream_target or config.stream_url
+    if konferenz.soll:
+        # Derselbe Mount kann nur eine Quelle haben — erst die Konferenz beenden
+        raise HTTPException(status_code=409, detail="Konferenz-Weiterleitung läuft")
     telefon_laeuft = telefon.starte()
     if not target:
         if telefon_laeuft:

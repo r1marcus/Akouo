@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+
+{#
+  Konferenz: einen fremden Audio-Stream empfangen und auf den eigenen Stream weitergeben.
+
+  Adresse und Zeitfenster einstellen; im Fenster startet Akouo die Weiterleitung selbst und
+  verbindet bei Störungen neu. Von Hand starten/stoppen geht immer. Der eigene Stream hat
+  Vorrang — läuft er, wartet die Konferenz.
+#}
+
+{% block content %}
+<div x-data="konferenzSeite()" x-init="starten()" class="space-y-4">
+
+    <section class="card">
+        <div class="eyebrow">{{ t("Konferenz") }}</div>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-zinc-100">{{ t("Fremden Stream weitergeben") }}</h1>
+        <p class="mt-2 text-sm text-zinc-500">
+            {{ t("Akouo empfängt den Konferenz-Stream und sendet ihn auf unseren eigenen Stream. In den eingestellten Zeiten startet das von selbst; bei Störungen wird neu verbunden.") }}
+        </p>
+    </section>
+
+    {# ── Zustand ───────────────────────────────────────────────────────── #}
+    <section class="card space-y-3">
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="w-3 h-3 rounded-full shrink-0" :class="punkt()"></span>
+            <span class="text-lg font-medium text-zinc-100" x-text="zustandText()"></span>
+            <div class="ml-auto flex gap-2">
+                <button type="button" @click="hand(true)" x-show="!(status && status.audio && status.audio.soll)"
+                        :disabled="!cfg.url || beschaeftigt"
+                        class="btn h-11 px-4 bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40">
+                    ▶ {{ t("Jetzt starten") }}
+                </button>
+                <button type="button" @click="hand(false)" x-show="status && status.audio && status.audio.soll" x-cloak
+                        :disabled="beschaeftigt"
+                        class="btn h-11 px-4 bg-zinc-100 text-zinc-900 hover:bg-white">
+                    ■ {{ t("Stoppen") }}
+                </button>
+            </div>
+        </div>
+        <dl class="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2" x-show="status" x-cloak>
+            <div x-show="status && status.naechstes">
+                <dt class="inline text-zinc-500" x-text="status && status.im_fenster ? tr('Läuft bis') + ':' : tr('Nächstes Zeitfenster') + ':'"></dt>
+                <dd class="inline text-zinc-200" x-text="status && status.naechstes ? (status.im_fenster ? zeit(status.naechstes.bis) : zeit(status.naechstes.von) + ' – ' + zeit(status.naechstes.bis)) : ''"></dd>
+            </div>
+            <div x-show="status && status.audio && status.audio.neustarts">
+                <dt class="inline text-zinc-500">{{ t("Neu verbunden") }}:</dt>
+                <dd class="inline text-zinc-200" x-text="status && status.audio ? status.audio.neustarts + '×' : ''"></dd>
+            </div>
+            <div x-show="status && status.audio && status.audio.fehler" class="sm:col-span-2">
+                <dt class="inline text-zinc-500">{{ t("Letzte Störung") }}:</dt>
+                <dd class="inline text-amber-300 break-all" x-text="status && status.audio ? stoerung(status.audio.fehler) : ''"></dd>
+            </div>
+            <div x-show="status && status.von_hand" class="sm:col-span-2 text-xs text-zinc-500">
+                {{ t("Von Hand gesteuert — der Zeitplan greift wieder, wenn das aktuelle Zeitfenster beginnt oder endet.") }}
+            </div>
+        </dl>
+    </section>
+
+    {# ── Einstellungen ─────────────────────────────────────────────────── #}
+    <section class="card space-y-4">
+        <label class="block">
+            <span class="eyebrow">{{ t("Konferenz-Adresse") }}</span>
+            <input x-model="cfg.url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                   placeholder="https://…/stream.mp3"
+                   class="field mt-1 w-full font-mono text-sm">
+            <span class="mt-1 block text-xs text-zinc-500">{{ t("Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).") }}</span>
+        </label>
+
+        <label class="flex items-center gap-3 text-sm text-zinc-200">
+            <input type="checkbox" class="h-5 w-5" x-model="cfg.aktiv">
+            {{ t("In den Zeitfenstern automatisch weiterleiten") }}
+        </label>
+
+        <div>
+            <div class="eyebrow">{{ t("Zeitfenster") }}</div>
+            <p class="mt-1 text-sm text-zinc-500" x-show="!cfg.fenster.length">{{ t("Noch keine Zeiten eingetragen.") }}</p>
+            <template x-for="(f, i) in cfg.fenster" :key="i">
+                <div class="mt-2 flex flex-wrap items-center gap-2" :class="vorbei(f) ? 'opacity-50' : ''">
+                    <input type="datetime-local" x-model="f.von" class="field h-11 text-sm" aria-label="{{ t('Beginn') }}">
+                    <span class="text-zinc-500">–</span>
+                    <input type="datetime-local" x-model="f.bis" class="field h-11 text-sm" aria-label="{{ t('Ende') }}">
+                    <button type="button" @click="cfg.fenster.splice(i, 1)"
+                            class="btn h-11 px-3 text-sm bg-white/[0.06] text-zinc-300 hover:bg-white/10">{{ t("Entfernen") }}</button>
+                </div>
+            </template>
+            <button type="button" @click="fensterDazu()"
+                    class="btn mt-3 h-11 px-3 text-sm bg-white/[0.06] text-zinc-200 hover:bg-white/10">+ {{ t("Zeitfenster") }}</button>
+        </div>
+
+        <div class="flex items-center gap-3">
+            <button type="button" @click="speichern()" :disabled="beschaeftigt"
+                    class="btn h-11 px-5 bg-sky-600 text-white hover:bg-sky-500">{{ t("Speichern") }}</button>
+            <span class="text-sm text-emerald-300" x-show="gespeichert" x-cloak>{{ t("Gespeichert") }}</span>
+            <span class="text-sm text-red-300" x-show="fehler" x-cloak x-text="fehler"></span>
+        </div>
+    </section>
+</div>
+
+<script>
+function konferenzSeite() {
+    return {
+        cfg: {url: '', aktiv: true, fenster: []},
+        status: null,
+        fehler: '',
+        gespeichert: false,
+        beschaeftigt: false,
+
+        async starten() {
+            try { this.cfg = await fetch('/api/konferenz/einstellungen').then(r => r.json()); } catch (e) { }
+            this.cfg.fenster = this.cfg.fenster || [];
+            this.laden();
+            setInterval(() => this.laden(), 5000);
+        },
+        async laden() {
+            try { this.status = await fetch('/api/konferenz/status').then(r => r.json()); } catch (e) { }
+        },
+        punkt() {
+            const a = this.status && this.status.audio;
+            if (!this.status) return 'bg-zinc-600';
+            if (!a) return 'bg-red-500';
+            if (a.laeuft) return 'bg-emerald-400';
+            if (a.soll) return 'bg-amber-400';
+            return 'bg-zinc-600';
+        },
+        zustandText() {
+            const a = this.status && this.status.audio;
+            if (!this.status) return '…';
+            if (!a) return tr('Audio-Dienst nicht erreichbar');
+            if (a.laeuft) return tr('Weiterleitung läuft');
+            if (a.soll && a.fehler === 'eigener_stream') return tr('Wartet — unser eigener Stream läuft');
+            if (a.soll) return tr('Verbinde …');
+            return tr('Aus');
+        },
+        stoerung(f) {
+            return ({keine_daten: tr('Keine Daten vom Konferenz-Stream'), eigener_stream: tr('Unser eigener Stream läuft')})[f] || f;
+        },
+        zeit(iso) {
+            if (!iso) return '';
+            const d = new Date(iso);
+            return d.toLocaleDateString(undefined, {weekday: 'short', day: '2-digit', month: '2-digit'}) + ' ' +
+                   d.toLocaleTimeString(undefined, {hour: '2-digit', minute: '2-digit'});
+        },
+        vorbei(f) { return f.bis && new Date(f.bis) < new Date(); },
+        fensterDazu() {
+            const pad = n => String(n).padStart(2, '0');
+            const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1);
+            const iso = x => `${x.getFullYear()}-${pad(x.getMonth() + 1)}-${pad(x.getDate())}T${pad(x.getHours())}:${pad(x.getMinutes())}`;
+            const e = new Date(d.getTime() + 2 * 3600 * 1000);
+            this.cfg.fenster.push({von: iso(d), bis: iso(e)});
+        },
+        async speichern() {
+            this.fehler = ''; this.gespeichert = false; this.beschaeftigt = true;
+            try {
+                const r = await fetch('/api/konferenz/einstellungen', {
+                    method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(this.cfg)});
+                const d = await r.json();
+                if (!r.ok) throw new Error(d.detail || r.status);
+                this.cfg = d; this.gespeichert = true;
+                setTimeout(() => this.gespeichert = false, 3000);
+                this.laden();
+            } catch (e) { this.fehler = e.message; }
+            finally { this.beschaeftigt = false; }
+        },
+        async hand(an) {
+            this.fehler = ''; this.beschaeftigt = true;
+            try {
+                const r = await fetch('/api/konferenz/' + (an ? 'start' : 'stop'), {method: 'POST'});
+                const d = await r.json();
+                if (!r.ok) throw new Error(d.detail || r.status);
+                await this.laden();
+            } catch (e) { this.fehler = e.message; }
+            finally { this.beschaeftigt = false; }
+        },
+    };
+}
+</script>
+{% endblock %}

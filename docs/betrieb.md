@@ -987,6 +987,24 @@ Audio-Dienstes, und ein falsches Routing ist im Saal sofort zu hören.
 
 ---
 
+## 5h2. Konferenz — fremden Stream auf unseren weitergeben
+
+*Weitere → Konferenz.* Akouo empfängt einen fremden Audio-Stream (Adresse einstellbar:
+http/https, rtmp, rtsp, srt) und sendet ihn neu kodiert (MP3, 128 kbit/s) auf unseren eigenen
+Stream — dasselbe Ziel wie der Stream-Knopf (`STREAM_URL`). Der Dante-Eingang ist nicht beteiligt.
+
+- **Zeitfenster:** Beginn und Ende (Datum und Uhrzeit) eintragen, beliebig viele. Ist
+  *In den Zeitfenstern automatisch weiterleiten* an, startet Akouo die Weiterleitung zu Beginn
+  selbst und stoppt sie am Ende. Geprüft wird alle 10 s — auch nach einem Neustart.
+- **Störungen:** Reißt der Empfang ab oder kommen 30 s keine Daten, verbindet Akouo neu — nach
+  2 s, dann 5, 10, 20, höchstens 30 s. Die Seite zeigt, wie oft und warum.
+- **Von Hand:** *Jetzt starten* / *Stoppen* geht immer. Das gilt, bis das aktuelle Zeitfenster
+  beginnt oder endet; danach greift wieder der Plan.
+- **Vorrang:** Läuft unser eigener Stream, wartet die Konferenz (beide Quellen auf demselben
+  Mount gehen nicht). Umgekehrt lehnt der Stream-Knopf ab, solange die Konferenz läuft.
+
+---
+
 ## 5i. Tracks bearbeiten — Großansicht, Reinhören, Unterbrechen
 
 Rückmeldung nach dem 8. November: Kurve zu klein, kein Reinhören, kein Nachtragen.
