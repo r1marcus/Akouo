@@ -23,6 +23,8 @@ def cfg(monkeypatch):
     monkeypatch.setattr(c, "record_channels", [1, 2])
     monkeypatch.setattr(c, "stream_channels", [3, 4])
     monkeypatch.setattr(c, "output_channels", [])
+    # Sonst liest der Test die echte .env mit: Übersetzerkanäle öffnen ebenfalls den Ausgang
+    monkeypatch.setattr(c, "uebersetzung_kanaele", [])
     monkeypatch.setattr(c, "device_names", ["Dante"])
     monkeypatch.setattr(c, "sample_rate", 48000)
     monkeypatch.setattr(c, "blocksize", 1024)

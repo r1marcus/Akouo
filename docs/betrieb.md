@@ -947,9 +947,9 @@ alles wie bisher — nur Eingang.
 
 **Einschalten:**
 
-1. *Einstellungen → Audio-Dienst → Kanäle Rückspiel* (oder `AUDIO_OUTPUT_CHANNELS` in
-   `audio_service/.env`) auf die Dante-**Ausgangs**kanäle setzen, 1-basiert, z. B. `61,62`.
-   Leer heißt: aus.
+1. `AUDIO_OUTPUT_CHANNELS` in `audio_service/.env` auf die Dante-**Ausgangs**kanäle setzen,
+   1-basiert. Hier eingerichtet: `59,60` (Stereo — die Aufnahme hat zwei Kanäle, links geht
+   auf 59, rechts auf 60). Leer heißt: aus.
 2. Im Dante Controller diese Ausgänge der virtuellen Soundkarte auf einen **freien**
    Pult-Eingang routen.
 3. Den Audio-Dienst neu starten — **nur, wenn keine Aufnahme läuft**
@@ -960,7 +960,10 @@ Im Log steht danach `[input] input open: … Rückspiel [61, 62]`. Hat das Gerä
 Ausgänge, steht dort „nur Eingang" — dann wird normal aufgenommen, nur das Rückspiel antwortet
 mit *Der Ausgang ist nicht geöffnet*.
 
-**Bedienen** (vorerst ohne Knopf im Dashboard):
+**Bedienen:** In der Großansicht eines Tracks (Spur) mit *▶ ganzer Track*, *▶ Anfang*,
+*▶ Ende* oder *▶ ab Cursor*. Ist das Rückspiel eingerichtet, ist *über Dante abspielen*
+von vornherein angehakt; wer es abschaltet, hört im Browser (nur mit Kopfhörer), und das
+Gerät merkt sich die Wahl. Ohne Oberfläche:
 
 ```bash
 # Sekunde 600 bis 660 der Aufnahme mit der Session-ID 42 abspielen

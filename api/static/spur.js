@@ -53,7 +53,10 @@
       _danteStart: 0,
 
       init() {
-        try { this.ueberDante = localStorage.getItem('hoeren:dante') === '1'; } catch (_) { }
+        // Über Dante ist Vorgabe, wenn eingerichtet (AUDIO_OUTPUT_CHANNELS) — wer es einmal
+        // abschaltet, behält das auf diesem Gerät.
+        this.ueberDante = true;
+        try { this.ueberDante = localStorage.getItem('hoeren:dante') !== '0'; } catch (_) { }
         this.pruefeDante();
       },
       async pruefeDante() {
