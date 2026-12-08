@@ -32,6 +32,8 @@ AUDIO_SERVICE_URL = os.environ.get("AUDIO_SERVICE_URL", "http://127.0.0.1:8001")
 SCHLUESSEL = "konferenz"
 TAKT_S = 10.0
 SCHEMATA = ("http://", "https://", "rtmp://", "rtmps://", "rtsp://", "srt://")
+# Die Konferenzen der Gemeinden — leitet auf den MP3-Stream „Konferenzen“ weiter
+STANDARD_URL = "https://live.example.org"
 MAX_FENSTER = 50
 
 # Von Hand gestartet/gestoppt: {"an": bool, "im_fenster": bool} — nur im Speicher
@@ -47,7 +49,7 @@ def ohne_zugang(url: str) -> str:
 
 
 def leer() -> dict:
-    return {"url": "", "aktiv": True, "fenster": []}
+    return {"url": STANDARD_URL, "aktiv": True, "fenster": []}
 
 
 def _zeit(text: Any) -> datetime:
@@ -58,6 +60,8 @@ def pruefen(roh: dict) -> dict:
     """Eingabe prüfen und in die gespeicherte Form bringen. Wirft ValueError mit einem
     festen deutschen Satz (die Oberfläche übersetzt ihn)."""
     url = str(roh.get("url") or "").strip()
+    if url and "://" not in url:
+        url = "https://" + url            # „live.example.org“ getippt
     if url and not url.startswith(SCHEMATA):
         raise ValueError("Die Konferenz-Adresse muss mit http://, https://, rtmp://, rtsp:// oder srt:// beginnen")
     fenster = []

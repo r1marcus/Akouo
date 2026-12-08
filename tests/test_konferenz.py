@@ -30,6 +30,7 @@ def test_pruefen():
         {"von": "2026-12-13T09:00", "bis": "2026-12-13T10:00"}, {"von": "2026-12-12T09:30", "bis": "2026-12-12T12:00"}]})
     assert cfg["url"] == URL and cfg["aktiv"] is True
     assert [f["von"] for f in cfg["fenster"]] == ["2026-12-12T09:30", "2026-12-13T09:00"]   # sortiert
+    assert konferenz.pruefen({"url": "live.example.org"})["url"] == "https://live.example.org"
     for falsch in ({"url": "ftp://x"}, {"fenster": [{"von": "morgen", "bis": "x"}]},
                    {"fenster": [{"von": "2026-12-12T10:00", "bis": "2026-12-12T09:00"}]}):
         with pytest.raises(ValueError):
@@ -127,7 +128,9 @@ def test_seite_und_einstellungen(client, monkeypatch):
         return None
     monkeypatch.setattr(konferenz, "abgleichen", ohne_audio)
     assert "konferenzSeite()" in client.get("/konferenz").text
-    assert client.get("/api/konferenz/einstellungen").json() == {"url": "", "aktiv": True, "fenster": []}
+    # Ohne Einstellung gilt die Standardadresse — „Jetzt Konferenz übertragen“ geht sofort
+    assert client.get("/api/konferenz/einstellungen").json() == {
+        "url": "https://live.example.org", "aktiv": True, "fenster": []}
     r = client.put("/api/konferenz/einstellungen", json={"url": URL, "aktiv": True, "fenster": CFG["fenster"]})
     assert r.status_code == 200 and r.json()["url"] == URL
     assert client.get("/api/konferenz/einstellungen").json()["fenster"] == CFG["fenster"]
@@ -139,4 +142,4 @@ def test_navigation_weitere():
     html = templates.env.get_template("partials/navigation.html").render(path="/konferenz")
     for ziel in ("/tontechnik-liedanzeige", "/konferenz", "/archiv", "/settings", "/checkliste"):
         assert f'href="{ziel}"' in html
-    assert "Weitere" in html
+    assert "Weitere" in html and "/api/konferenz/start" in html

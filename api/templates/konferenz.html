@@ -28,12 +28,12 @@
                 <button type="button" @click="hand(true)" x-show="!(status && status.audio && status.audio.soll)"
                         :disabled="!cfg.url || beschaeftigt"
                         class="btn h-11 px-4 bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-40">
-                    ▶ {{ t("Jetzt starten") }}
+                    ▶ {{ t("Jetzt Konferenz übertragen") }}
                 </button>
                 <button type="button" @click="hand(false)" x-show="status && status.audio && status.audio.soll" x-cloak
                         :disabled="beschaeftigt"
                         class="btn h-11 px-4 bg-zinc-100 text-zinc-900 hover:bg-white">
-                    ■ {{ t("Stoppen") }}
+                    ■ {{ t("Übertragung beenden") }}
                 </button>
             </div>
         </div>
@@ -63,7 +63,9 @@
             <input x-model="cfg.url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
                    placeholder="https://…/stream.mp3"
                    class="field mt-1 w-full font-mono text-sm">
-            <span class="mt-1 block text-xs text-zinc-500">{{ t("Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).") }}</span>
+            <span class="mt-1 block text-xs text-zinc-500">{{ t("Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).") }}
+                <button type="button" class="underline hover:text-zinc-300" x-show="cfg.url !== 'https://live.example.org'"
+                        @click="cfg.url = 'https://live.example.org'">{{ t("Standard: live.example.org") }}</button></span>
         </label>
 
         <label class="flex items-center gap-3 text-sm text-zinc-200">

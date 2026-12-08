@@ -657,7 +657,6 @@
  "Fremden Stream weitergeben": "Fremden Stream weitergeben",
  "Geräte, Kanäle, Vorlagen": "Geräte, Kanäle, Vorlagen",
  "Akouo empfängt den Konferenz-Stream und sendet ihn auf unseren eigenen Stream. In den eingestellten Zeiten startet das von selbst; bei Störungen wird neu verbunden.": "Akouo empfängt den Konferenz-Stream und sendet ihn auf unseren eigenen Stream. In den eingestellten Zeiten startet das von selbst; bei Störungen wird neu verbunden.",
- "Jetzt starten": "Jetzt starten",
  "Läuft bis": "Läuft bis",
  "Nächstes Zeitfenster": "Nächstes Zeitfenster",
  "Neu verbunden": "Neu verbunden",
@@ -678,5 +677,8 @@
  "Ein Zeitfenster hat kein gültiges Datum": "Ein Zeitfenster hat kein gültiges Datum",
  "Ein Zeitfenster endet, bevor es beginnt": "Ein Zeitfenster endet, bevor es beginnt",
  "Erst die Konferenz-Adresse eintragen": "Erst die Konferenz-Adresse eintragen",
- "Konferenz-Weiterleitung läuft": "Konferenz-Weiterleitung läuft"
+ "Konferenz-Weiterleitung läuft": "Konferenz-Weiterleitung läuft",
+ "Jetzt Konferenz übertragen": "Jetzt Konferenz übertragen",
+ "Übertragung beenden": "Übertragung beenden",
+ "Standard: live.example.org": "Standard: live.example.org"
 }

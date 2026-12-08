@@ -657,7 +657,6 @@
  "Fremden Stream weitergeben": "Передать чужой поток",
  "Geräte, Kanäle, Vorlagen": "Устройства, каналы, шаблоны",
  "Akouo empfängt den Konferenz-Stream und sendet ihn auf unseren eigenen Stream. In den eingestellten Zeiten startet das von selbst; bei Störungen wird neu verbunden.": "Akouo принимает поток конференции и передаёт его в наш собственный поток. В заданное время это начинается само; при сбоях выполняется переподключение.",
- "Jetzt starten": "Запустить сейчас",
  "Läuft bis": "Идёт до",
  "Nächstes Zeitfenster": "Следующее окно",
  "Neu verbunden": "Переподключено",
@@ -678,5 +677,8 @@
  "Ein Zeitfenster hat kein gültiges Datum": "У окна времени неверная дата",
  "Ein Zeitfenster endet, bevor es beginnt": "Окно времени заканчивается раньше, чем начинается",
  "Erst die Konferenz-Adresse eintragen": "Сначала введите адрес конференции",
- "Konferenz-Weiterleitung läuft": "Идёт передача конференции"
+ "Konferenz-Weiterleitung läuft": "Идёт передача конференции",
+ "Jetzt Konferenz übertragen": "Транслировать конференцию сейчас",
+ "Übertragung beenden": "Остановить трансляцию",
+ "Standard: live.example.org": "По умолчанию: live.example.org"
 }

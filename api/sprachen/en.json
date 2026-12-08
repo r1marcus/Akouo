@@ -657,7 +657,6 @@
  "Fremden Stream weitergeben": "Relay an external stream",
  "Geräte, Kanäle, Vorlagen": "Devices, channels, templates",
  "Akouo empfängt den Konferenz-Stream und sendet ihn auf unseren eigenen Stream. In den eingestellten Zeiten startet das von selbst; bei Störungen wird neu verbunden.": "Akouo receives the conference stream and sends it out on our own stream. It starts by itself at the set times and reconnects after interruptions.",
- "Jetzt starten": "Start now",
  "Läuft bis": "Runs until",
  "Nächstes Zeitfenster": "Next time window",
  "Neu verbunden": "Reconnected",
@@ -678,5 +677,8 @@
  "Ein Zeitfenster hat kein gültiges Datum": "A time window has no valid date",
  "Ein Zeitfenster endet, bevor es beginnt": "A time window ends before it begins",
  "Erst die Konferenz-Adresse eintragen": "Enter the conference address first",
- "Konferenz-Weiterleitung läuft": "Conference relay is running"
+ "Konferenz-Weiterleitung läuft": "Conference relay is running",
+ "Jetzt Konferenz übertragen": "Relay conference now",
+ "Übertragung beenden": "Stop relay",
+ "Standard: live.example.org": "Default: live.example.org"
 }
