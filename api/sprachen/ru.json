@@ -630,7 +630,6 @@
  "Der Export läuft noch — den Typ bitte danach ändern": "Экспорт ещё идёт — измените тип после него",
  "Liedanzeige": "Показ песен",
  "Was der Chor gerade sieht": "Что сейчас видит хор",
- "Die Tracks der Aufnahme heißen nach dem, was hier am längsten zu sehen war.": "Треки записи называются по тому, что дольше всего было здесь на экране.",
  "Live verbunden": "Подключено",
  "Verbinde …": "Подключение …",
  "Modus": "Режим",
@@ -684,5 +683,7 @@
  "Voriger Punkt": "Предыдущий пункт",
  "Nächster Punkt": "Следующий пункт",
  "Umschalten nicht geklappt": "Не удалось переключить",
- "Schaltet den Chorbildschirm für alle um.": "Переключает экран хора для всех."
+ "Schaltet den Chorbildschirm für alle um.": "Переключает экран хора для всех.",
+ "Ganzes Programm": "Вся программа",
+ "Programm zuklappen": "Свернуть программу"
 }

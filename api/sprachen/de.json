@@ -630,7 +630,6 @@
  "Der Export läuft noch — den Typ bitte danach ändern": "Der Export läuft noch — den Typ bitte danach ändern",
  "Liedanzeige": "Liedanzeige",
  "Was der Chor gerade sieht": "Was der Chor gerade sieht",
- "Die Tracks der Aufnahme heißen nach dem, was hier am längsten zu sehen war.": "Die Tracks der Aufnahme heißen nach dem, was hier am längsten zu sehen war.",
  "Live verbunden": "Live verbunden",
  "Verbinde …": "Verbinde …",
  "Modus": "Modus",
@@ -684,5 +683,7 @@
  "Voriger Punkt": "Voriger Punkt",
  "Nächster Punkt": "Nächster Punkt",
  "Umschalten nicht geklappt": "Umschalten nicht geklappt",
- "Schaltet den Chorbildschirm für alle um.": "Schaltet den Chorbildschirm für alle um."
+ "Schaltet den Chorbildschirm für alle um.": "Schaltet den Chorbildschirm für alle um.",
+ "Ganzes Programm": "Ganzes Programm",
+ "Programm zuklappen": "Programm zuklappen"
 }

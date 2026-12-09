@@ -104,6 +104,8 @@ def test_seite_und_spiegel(client):
     # Vor/Zurück: schaltet über den gemeinsamen Stand und meldet den Schritt
     assert "schalten(-1)" in r.text and "schalten(1)" in r.text
     assert "Das ganze Programm zur Orientierung" not in r.text   # keine Liste mehr, nur Details
+    assert "Die Tracks der Aufnahme heißen" not in r.text         # Kopfbereich ausgeblendet
+    assert "alleZeigen = !alleZeigen" in r.text and "wichtige()" in r.text
     assert "border-0 pointer-events-none" not in r.text          # Spiegel nimmt Rad/Finger an
     spiegel = client.get("/anzeige?spiegel=1").text
     assert "spiegelRad($event)" in spiegel and "spiegelFinger($event" in spiegel

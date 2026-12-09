@@ -14,14 +14,6 @@
 {% block content %}
 <div x-data="tontechnikLiedanzeige()" x-init="starten()" class="space-y-4">
 
-    <section class="card">
-        <div class="eyebrow">{{ t("Liedanzeige") }}</div>
-        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-zinc-100">{{ t("Was der Chor gerade sieht") }}</h1>
-        <p class="mt-2 text-sm text-zinc-500">
-            {{ t("Die Tracks der Aufnahme heißen nach dem, was hier am längsten zu sehen war.") }}
-        </p>
-    </section>
-
     <div class="grid gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
 
         {# ── Spiegel des Chorbildschirms ─────────────────────────────── #}
@@ -32,6 +24,33 @@
                 <iframe src="/anzeige?spiegel=1" title="{{ t('Chorbildschirm') }}" tabindex="-1"
                         class="absolute inset-0 h-full w-full border-0"></iframe>
             </div>
+
+            {# Das ganze Programm auf einmal — nur zum Schauen, schaltet nichts #}
+            <template x-if="programm">
+                <div class="mt-3">
+                    <button type="button" @click="alleZeigen = !alleZeigen" :aria-expanded="alleZeigen"
+                            class="btn h-10 px-3 text-sm bg-white/5 text-zinc-200 hover:bg-white/10">
+                        <span x-text="alleZeigen ? tr('Programm zuklappen') : tr('Ganzes Programm') + ' (' + programm.punkte.length + ')'"></span>
+                    </button>
+                    <ol x-show="alleZeigen" x-cloak class="mt-2 rounded-xl border border-white/10 text-base">
+                        <template x-for="(p, i) in programm.punkte" :key="i">
+                            <li class="flex gap-3 px-3 py-2 border-b border-white/5 last:border-b-0"
+                                :class="i === index ? 'bg-emerald-500/15 text-emerald-100 font-medium' : 'text-zinc-300'">
+                                <span class="w-6 shrink-0 text-right tabular-nums text-zinc-500" x-text="i + 1"></span>
+                                <span class="min-w-0 break-words" x-text="p.voll || p.kurz"></span>
+                            </li>
+                        </template>
+                    </ol>
+                </div>
+            </template>
+
+            {# Notizen und Beschreibung zum Punkt — groß, direkt unter dem Programm #}
+            <template x-for="f in wichtige()" :key="f.feld">
+                <div class="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-4">
+                    <div class="eyebrow text-amber-300" x-text="f.name"></div>
+                    <div class="mt-1 whitespace-pre-line break-words text-2xl leading-snug text-zinc-100" x-text="f.wert"></div>
+                </div>
+            </template>
             <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
                 <span class="inline-flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full" :class="verbunden ? 'bg-emerald-400' : 'bg-amber-400'"></span>
@@ -49,10 +68,6 @@
                 <template x-if="prediger && !prediger.name">
                     <span class="text-zinc-400" x-text="tr('noch nicht sicher') + (prediger.kandidat ? ' — ' + tr('vielleicht') + ' ' + prediger.kandidat : '')"></span>
                 </template>
-            </div>
-            <div class="mt-3 rounded-xl bg-white/[0.04] px-3 py-2 text-sm" x-show="trackname" x-cloak>
-                <span class="text-zinc-500">{{ t("Trackname") }}:</span>
-                <span class="font-medium text-zinc-100" x-text="trackname"></span>
             </div>
         </section>
 
@@ -97,13 +112,12 @@
 
                     <p class="text-sm text-red-300" x-show="fehler" x-cloak x-text="fehler"></p>
 
-                    {# Zusatzinformationen groß; Notizen und Beschreibung hervorgehoben #}
-                    <dl class="space-y-3" x-show="details && details.felder.length" x-cloak>
-                        <template x-for="f in (details ? details.felder : [])" :key="f.name">
-                            <div :class="wichtig(f) ? 'rounded-xl border border-amber-400/30 bg-amber-500/10 p-4' : 'rounded-xl bg-white/[0.03] px-4 py-3'">
-                                <dt class="eyebrow" :class="wichtig(f) ? 'text-amber-300' : ''" x-text="f.name"></dt>
-                                <dd class="mt-1 whitespace-pre-line break-words text-zinc-100"
-                                    :class="wichtig(f) ? 'text-2xl leading-snug' : 'text-xl'" x-text="f.wert"></dd>
+                    {# Zusatzinformationen groß (Notizen/Beschreibung stehen links unter dem Programm) #}
+                    <dl class="space-y-3" x-show="uebrige().length" x-cloak>
+                        <template x-for="f in uebrige()" :key="f.feld">
+                            <div class="rounded-xl bg-white/[0.03] px-4 py-3">
+                                <dt class="eyebrow" x-text="f.name"></dt>
+                                <dd class="mt-1 whitespace-pre-line break-words text-xl text-zinc-100" x-text="f.wert"></dd>
                             </div>
                         </template>
                     </dl>
@@ -130,6 +144,7 @@ function tontechnikLiedanzeige() {
     let folge = 0;
     return {
         beschaeftigt: false,
+        alleZeigen: false,
         _stand: null,
         verbunden: false,
         ansicht: null,
@@ -190,6 +205,8 @@ function tontechnikLiedanzeige() {
         schalten(schritt) { this.springen(this.index + schritt); },
 
         wichtig(f) { return f.feld === 'notizen' || f.feld === 'beschreibung'; },
+        wichtige() { return this.details ? this.details.felder.filter(f => this.wichtig(f)) : []; },
+        uebrige() { return this.details ? this.details.felder.filter(f => !this.wichtig(f)) : []; },
 
         // Wie der Dirigent blättern: den ganzen Stand mit neuem Punkt an alle verteilen
         // (Chorbildschirm, Dirigent, Spiegel) und den Schritt fürs Protokoll melden.

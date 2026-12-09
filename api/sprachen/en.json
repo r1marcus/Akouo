@@ -630,7 +630,6 @@
  "Der Export läuft noch — den Typ bitte danach ändern": "Export is still running — please change the type afterwards",
  "Liedanzeige": "Song display",
  "Was der Chor gerade sieht": "What the choir sees right now",
- "Die Tracks der Aufnahme heißen nach dem, was hier am längsten zu sehen war.": "Recording tracks are named after what was shown here the longest.",
  "Live verbunden": "Live connected",
  "Verbinde …": "Connecting …",
  "Modus": "Mode",
@@ -684,5 +683,7 @@
  "Voriger Punkt": "Previous item",
  "Nächster Punkt": "Next item",
  "Umschalten nicht geklappt": "Could not switch",
- "Schaltet den Chorbildschirm für alle um.": "Switches the choir screen for everyone."
+ "Schaltet den Chorbildschirm für alle um.": "Switches the choir screen for everyone.",
+ "Ganzes Programm": "Whole programme",
+ "Programm zuklappen": "Collapse programme"
 }
