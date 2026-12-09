@@ -42,6 +42,7 @@
         .pfeil { flex: 0 0 auto; text-align: center; line-height: 1; height: 7vh; font-size: 6vh;
                  visibility: hidden; }
         .pfeil.da { visibility: visible; }
+        .spiegel-rollbar { touch-action: none; cursor: ns-resize; }
         .punkte { flex: 1 1 auto; display: flex; flex-direction: column; }
         .punkt { flex: 0 0 auto; display: flex; align-items: center; justify-content: center;
                  overflow: hidden; padding: 0 2vw; }
@@ -95,7 +96,11 @@
     </div>
 
     {# ── Programm wählen und anzeigen ───────────────────────────────────── #}
-    <div class="programm" x-show="ansicht === 'auswahl' || ansicht === 'programm'" x-cloak>
+    {# Im Spiegel (Tontechnik) lässt sich das Programm mit Rad oder Finger durchsehen —
+       nur hier, der Spiegel sendet nichts; der Chorbildschirm bleibt, wie er ist. #}
+    <div class="programm" x-show="ansicht === 'auswahl' || ansicht === 'programm'" x-cloak
+         :class="{ 'spiegel-rollbar': SPIEGEL_ROLLT }"
+         @wheel="spiegelRad($event)" @touchstart="spiegelFinger($event, true)" @touchmove="spiegelFinger($event, false)">
         <div class="pfeil" :class="{ da: oben > 0 }">▲</div>
         <div class="punkte" x-ref="punkte">
             <template x-for="(zeile, i) in sichtbar()" :key="oben + '-' + i">
@@ -165,6 +170,8 @@ function chorbildschirm() {
         index: 0,
         voll: {},                // Index -> Volltext statt Kurztext
         oben: 0,
+        SPIEGEL_ROLLT: SPIEGEL,   // fürs Template: im Spiegel ist das Programm verschiebbar
+        _frei: false,
         zeilenZahl: Math.max(3, Number(cfg.programm_zeilen) || 5),
         punktGroessen: [],
         _modusTimer: null,
@@ -291,6 +298,10 @@ function chorbildschirm() {
         },
 
         uebernehmen(s) {
+            // Spiegel: frei geschoben und der Dirigent steht noch auf demselben Punkt →
+            // die eigene Ansicht behalten.
+            const behalten = SPIEGEL && this._frei && this.programm && s.programm
+                && s.programm.id === this.programm.id && (s.index || 0) === this.index ? this.oben : null;
             if (Array.isArray(s.zeilen) && s.zeilen.length) this.zeilen = s.zeilen;
             if (s.modus) this.modus = s.modus;
             if (s.vorher) this.vorher = s.vorher;
@@ -311,6 +322,12 @@ function chorbildschirm() {
                 this.rollen();
             } else {
                 this.einpassen();
+            }
+            if (behalten !== null && this.ansicht === 'programm') {
+                this.oben = behalten;
+                this.einpassen();
+            } else {
+                this._frei = false;
             }
             // Das ist jetzt auch unser Stand — nicht zurückschicken.
             this._gesendet = JSON.stringify(this.schnappschuss());
@@ -526,6 +543,36 @@ function chorbildschirm() {
         sichtbar() {
             return this.listeJetzt().slice(this.oben, this.oben + this.zeilenZahl);
         },
+        // ── Nur im Spiegel: frei durchs Programm schauen ─────────────────────
+        // Verschiebt nur die eigene Ansicht (oben). Solange der Dirigent auf demselben
+        // Punkt bleibt, bleibt die Ansicht stehen; blättert er weiter, folgt sie wieder.
+        spiegelSchieben(zeilen) {
+            if (!SPIEGEL || this.ansicht !== 'programm' || !zeilen) return;
+            const n = this.listeJetzt().length;
+            const neu = Math.max(0, Math.min(this.oben + zeilen, n - this.zeilenZahl));
+            if (neu === this.oben) return;
+            this.oben = neu;
+            this._frei = true;
+            this.einpassen();
+        },
+        spiegelRad(e) {
+            if (!SPIEGEL) return;
+            e.preventDefault();
+            this._radRest = (this._radRest || 0) + e.deltaY;
+            const schritt = 60;   // etwa eine Rasterstufe des Mausrads je Zeile
+            const zeilen = Math.trunc(this._radRest / schritt);
+            if (zeilen) { this._radRest -= zeilen * schritt; this.spiegelSchieben(zeilen); }
+        },
+        spiegelFinger(e, start) {
+            if (!SPIEGEL || !e.touches.length) return;
+            const y = e.touches[0].clientY;
+            if (start) { this._fingerY = y; return; }
+            e.preventDefault();
+            const zeile = (this.$refs.punkte ? this.$refs.punkte.clientHeight : window.innerHeight) / this.zeilenZahl;
+            const zeilen = Math.trunc((this._fingerY - y) / zeile);
+            if (zeilen) { this._fingerY -= zeilen * zeile; this.spiegelSchieben(zeilen); }
+        },
+
         // Den markierten Punkt im Blick halten: eine Zeile Vorschau nach oben und unten,
         // wie in der alten Liedanzeige.
         rollen() {

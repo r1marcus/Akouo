@@ -103,7 +103,10 @@ def test_seite_und_spiegel(client):
     assert "/anzeige?spiegel=1" in r.text and "tontechnikLiedanzeige()" in r.text
     # Vor/Zurück: schaltet über den gemeinsamen Stand und meldet den Schritt
     assert "schalten(-1)" in r.text and "schalten(1)" in r.text
-    assert "@click=\"springen(i)\"" not in r.text   # die Liste ist nur zum Schauen, schaltet nichts
+    assert "Das ganze Programm zur Orientierung" not in r.text   # keine Liste mehr, nur Details
+    assert "border-0 pointer-events-none" not in r.text          # Spiegel nimmt Rad/Finger an
+    spiegel = client.get("/anzeige?spiegel=1").text
+    assert "spiegelRad($event)" in spiegel and "spiegelFinger($event" in spiegel
     assert "/api/anzeige/stand" in r.text and "/api/anzeige/zeiger" in r.text
     assert "window.ANZEIGE_SPIEGEL = true" in client.get("/anzeige?spiegel=1").text
     assert "window.ANZEIGE_SPIEGEL = false" in client.get("/anzeige").text
