@@ -33,7 +33,9 @@ SCHLUESSEL = "konferenz"
 TAKT_S = 10.0
 SCHEMATA = ("http://", "https://", "rtmp://", "rtmps://", "rtsp://", "srt://")
 # Die Konferenzen der Gemeinden — leitet auf den MP3-Stream „Konferenzen“ weiter
-STANDARD_URL = "https://live.example.org"
+# Vorgabe-Adresse der Konferenz, je Gemeinde verschieden — kommt aus der Umgebung
+# (Startskript der API), nicht aus dem Code. Leer: keine Vorgabe.
+STANDARD_URL = os.environ.get("KONFERENZ_STANDARD_URL", "").strip()
 MAX_FENSTER = 50
 
 # Von Hand gestartet/gestoppt: {"an": bool, "im_fenster": bool} — nur im Speicher

@@ -7,6 +7,8 @@
 # eine zweite, leere Datenbank an statt die vorhandene zu benutzen.
 export DATABASE_URL="DATABASE_URL_PLACEHOLDER"
 export AUDIO_SERVICE_URL="AUDIO_SERVICE_URL_PLACEHOLDER"
+# Optional: Vorgabe-Adresse für die Konferenz-Weiterleitung (Seite „Konferenz“).
+# export KONFERENZ_STANDARD_URL="https://live.example.org"
 
 cd "REPO_DIR_PLACEHOLDER" || exit 1
 

@@ -16,7 +16,7 @@ router = APIRouter(tags=["konferenz"])
 
 @router.get("/konferenz", response_class=HTMLResponse, include_in_schema=False)
 async def konferenz_seite(request: Request):
-    return templates.TemplateResponse("konferenz.html", {"request": request})
+    return templates.TemplateResponse("konferenz.html", {"request": request, "standard_url": konferenz.STANDARD_URL})
 
 
 @router.get("/api/konferenz/einstellungen")

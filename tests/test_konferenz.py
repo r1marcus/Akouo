@@ -131,6 +131,7 @@ def test_seite_und_einstellungen(client, monkeypatch):
     monkeypatch.setattr(konferenz, "abgleichen", ohne_audio)
     assert "konferenzSeite()" in client.get("/konferenz").text
     # Ohne Einstellung gilt die Standardadresse — „Jetzt Konferenz übertragen“ geht sofort
+    monkeypatch.setattr(konferenz, "STANDARD_URL", "https://live.example.org")
     assert client.get("/api/konferenz/einstellungen").json() == {
         "url": "https://live.example.org", "aktiv": True, "fenster": []}
     r = client.put("/api/konferenz/einstellungen", json={"url": URL, "aktiv": True, "fenster": CFG["fenster"]})

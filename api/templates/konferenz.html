@@ -73,8 +73,10 @@
                        placeholder="https://…/stream.mp3" aria-label="{{ t('Konferenz-Adresse') }}"
                        class="field mt-1 w-full font-mono text-sm">
                 <span class="mt-1 block text-xs text-zinc-500">{{ t("Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).") }}
-                    <button type="button" class="underline hover:text-zinc-300" x-show="cfg.url !== 'https://live.example.org'"
-                            @click="cfg.url = 'https://live.example.org'">{{ t("Standard: live.example.org") }}</button></span>
+                    {% if standard_url %}
+                    <button type="button" class="underline hover:text-zinc-300" x-show="cfg.url !== {{ standard_url | tojson | forceescape }}"
+                            @click="cfg.url = {{ standard_url | tojson | forceescape }}">{{ t("Standardadresse") }}: {{ standard_url | replace("https://", "") }}</button>
+                    {% endif %}</span>
             </div>
         </div>
 
