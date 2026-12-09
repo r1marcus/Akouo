@@ -9,6 +9,8 @@ export DATABASE_URL="DATABASE_URL_PLACEHOLDER"
 export AUDIO_SERVICE_URL="AUDIO_SERVICE_URL_PLACEHOLDER"
 # Optional: Vorgabe-Adresse für die Konferenz-Weiterleitung (Seite „Konferenz“).
 # export KONFERENZ_STANDARD_URL="https://live.example.org"
+# Netzwerk-Relais (Shelly): an = Proben-Aufnahme startet, aus = Export nur für das Team
+# export RELAIS_URL="http://192.0.2.20"
 
 cd "REPO_DIR_PLACEHOLDER" || exit 1
 

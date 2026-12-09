@@ -10,6 +10,7 @@ from sqlalchemy import select
 import automode_sync
 import prediger_erkennung
 import konferenz as konferenz_steuerung
+import relais
 import sprache
 from database import AsyncSessionLocal, engine, get_db
 from models import Base, ChecklistTemplate, ChecklistItem
@@ -36,7 +37,10 @@ async def lifespan(app: FastAPI):
     prediger = asyncio.create_task(prediger_erkennung.schleife())
     # Startet und stoppt die Konferenz-Weiterleitung nach ihren Zeitfenstern
     konferenz_takt = asyncio.create_task(konferenz_steuerung.schleife())
+    # Startet und stoppt Proben-Aufnahmen mit dem Netzwerk-Relais (nur mit RELAIS_URL)
+    relais_takt = asyncio.create_task(relais.schleife())
     yield
+    relais_takt.cancel()
     sync.cancel()
     prediger.cancel()
     konferenz_takt.cancel()
@@ -113,6 +117,12 @@ app.include_router(spur.router)
 app.include_router(anzeige.router)
 app.include_router(uebersetzung.router)
 app.include_router(konferenz.router)
+
+
+@app.get("/api/relais/status")
+async def relais_status() -> dict:
+    """Relais an/aus, die laufende Relais-Aufnahme und was zuletzt geschah."""
+    return relais.stand
 
 
 @app.get("/favicon.ico", include_in_schema=False)

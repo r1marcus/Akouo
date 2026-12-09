@@ -1005,6 +1005,27 @@ Stream — dasselbe Ziel wie der Stream-Knopf (`STREAM_URL`). Der Dante-Eingang 
 
 ---
 
+## 5h3. Relais — Proben-Aufnahme per Schalter (optional)
+
+Ein Netzwerk-Relais (Shelly, 1. oder 2. Generation) steuert Aufnahmen für Proben, ohne dass
+jemand das Dashboard bedient. Eingerichtet über `RELAIS_URL=http://<Adresse des Relais>` im
+Startskript der API (`run-akouo-api.sh`), danach API neu starten. Ohne die Variable passiert nichts.
+
+- **Relais an** → Aufnahme startet als *Tontechnik und Dirigenten*, der Automodus schneidet mit.
+- **Relais aus** → Aufnahme stoppt, Schnittkanten werden nachgezogen, dann gehen alle Tracks
+  als Sammel-Export ins Archiv (NAS, *Sonstige Aufnahmen*) und in die Gemeinde-App — dort nur
+  für Tontechnik und Dirigenten sichtbar. **Nie auf die USB-Station.** Hat der Automodus keine
+  Tracks gefunden, wird die Aufnahme vorher einmal neu erkannt.
+- **Löschen:** Die Gemeinde-App löscht diese Aufnahmen nach vier Wochen selbst (nachts, Celery).
+  Auf dem NAS bleiben sie.
+- **Sicherheit:** Läuft schon eine Aufnahme (Gottesdienst), startet das Relais keine zweite.
+  Ausschalten stoppt nur eine Aufnahme, die das Relais gestartet hat. Ein Zustand zählt erst
+  nach zwei gleichen Lesungen (alle 2 s). Nach einem Neustart der API startet ein schon
+  eingeschaltetes Relais nichts; ein ausgeschaltetes beendet eine noch laufende Relais-Aufnahme.
+- **Stand:** `curl -s localhost:8000/api/relais/status`
+
+---
+
 ## 5i. Tracks bearbeiten — Großansicht, Reinhören, Unterbrechen
 
 Rückmeldung nach dem 8. November: Kurve zu klein, kein Reinhören, kein Nachtragen.

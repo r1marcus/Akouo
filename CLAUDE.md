@@ -33,8 +33,8 @@ die API holt sich vom Audio-Dienst, was sie braucht.
 **Python 3.12 genau** — nicht neuer. `pydub` importiert `audioop`, das in 3.13 aus der
 Standardbibliothek entfernt wurde.
 
-**Nicht gebaut**, auch wenn ältere Notizen das nahelegen: Shelly-Steuerung und SIP/DTMF-Einwahl.
-Für beides existiert kein Code und keine Abhängigkeit.
+Shelly-Relais (`api/relais.py`, `RELAIS_URL`) startet und stoppt Proben-Aufnahmen — siehe
+docs/betrieb.md 5h3.
 
 ## Beim Arbeiten am laufenden System
 
