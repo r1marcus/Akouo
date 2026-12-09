@@ -57,10 +57,29 @@ def _merken(session_id: Optional[int]) -> None:
         _log.warning("Relais: Zustand nicht gespeichert: %s", e)
 
 
+async def _curl(adresse: str) -> dict:
+    """Über das System-curl lesen. macOS verweigert Programmen ohne Freigabe „Lokales
+    Netzwerk“ (hier: dem Python der API) Verbindungen ins LAN mit „No route to host“;
+    Apples eigenes curl darf es."""
+    proc = await asyncio.create_subprocess_exec(
+        "/usr/bin/curl", "-s", "-m", "3", "-f", adresse,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+    aus, _ = await proc.communicate()
+    if proc.returncode != 0:
+        raise httpx.ConnectError(f"curl {proc.returncode}")
+    return json.loads(aus)
+
+
 async def lesen(client: httpx.AsyncClient, url: str = "") -> bool:
     """Ist das Relais an? Shelly der 2. Generation (RPC), sonst die 1. Generation."""
     url = url or RELAIS_URL
-    r = await client.get(f"{url}/rpc/Switch.GetStatus", params={"id": 0})
+    try:
+        r = await client.get(f"{url}/rpc/Switch.GetStatus", params={"id": 0})
+    except httpx.ConnectError:
+        try:
+            return bool((await _curl(f"{url}/rpc/Switch.GetStatus?id=0"))["output"])
+        except (httpx.ConnectError, KeyError):
+            return bool((await _curl(f"{url}/relay/0"))["ison"])
     if r.status_code == 200 and "output" in r.json():
         return bool(r.json()["output"])
     r = await client.get(f"{url}/relay/0")

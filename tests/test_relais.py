@@ -151,3 +151,13 @@ async def test_lesen_gen2_und_gen1():
         return httpx.Response(404, json={})
     async with httpx.AsyncClient(transport=httpx.MockTransport(gen1)) as c:
         assert await relais.lesen(c, "http://relais.test") is False
+
+
+@pytest.mark.asyncio
+async def test_ohne_netzfreigabe_liest_curl(monkeypatch):
+    def gesperrt(request):
+        raise httpx.ConnectError("No route to host")
+    monkeypatch.setattr(relais, "_curl", AsyncMock(return_value={"output": True}))
+    async with httpx.AsyncClient(transport=httpx.MockTransport(gesperrt)) as c:
+        assert await relais.lesen(c, "http://relais.test") is True
+    relais._curl.assert_awaited_once_with("http://relais.test/rpc/Switch.GetStatus?id=0")
