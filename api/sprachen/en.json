@@ -681,5 +681,9 @@
  "Jetzt Konferenz übertragen": "Relay conference now",
  "Übertragung beenden": "Stop relay",
  "Standard: live.example.org": "Default: live.example.org",
- "Aufnahme starten: welcher Gottesdienst?": "Start recording: which service?"
+ "Aufnahme starten: welcher Gottesdienst?": "Start recording: which service?",
+ "Voriger Punkt": "Previous item",
+ "Nächster Punkt": "Next item",
+ "Umschalten nicht geklappt": "Could not switch",
+ "Schaltet den Chorbildschirm für alle um.": "Switches the choir screen for everyone."
 }

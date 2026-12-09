@@ -681,5 +681,9 @@
  "Jetzt Konferenz übertragen": "Транслировать конференцию сейчас",
  "Übertragung beenden": "Остановить трансляцию",
  "Standard: live.example.org": "По умолчанию: live.example.org",
- "Aufnahme starten: welcher Gottesdienst?": "Начать запись: какое богослужение?"
+ "Aufnahme starten: welcher Gottesdienst?": "Начать запись: какое богослужение?",
+ "Voriger Punkt": "Предыдущий пункт",
+ "Nächster Punkt": "Следующий пункт",
+ "Umschalten nicht geklappt": "Не удалось переключить",
+ "Schaltet den Chorbildschirm für alle um.": "Переключает экран хора для всех."
 }

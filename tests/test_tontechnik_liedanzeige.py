@@ -101,6 +101,9 @@ def test_seite_und_spiegel(client):
     r = client.get("/tontechnik-liedanzeige")
     assert r.status_code == 200
     assert "/anzeige?spiegel=1" in r.text and "tontechnikLiedanzeige()" in r.text
+    # Vor/Zurück: schaltet über den gemeinsamen Stand und meldet den Schritt
+    assert "schalten(-1)" in r.text and "schalten(1)" in r.text
+    assert "/api/anzeige/stand" in r.text and "/api/anzeige/zeiger" in r.text
     assert "window.ANZEIGE_SPIEGEL = true" in client.get("/anzeige?spiegel=1").text
     assert "window.ANZEIGE_SPIEGEL = false" in client.get("/anzeige").text
 
