@@ -664,7 +664,6 @@
  "Von Hand gesteuert — der Zeitplan greift wieder, wenn das aktuelle Zeitfenster beginnt oder endet.": "Управляется вручную — расписание снова действует, когда текущее окно начнётся или закончится.",
  "Konferenz-Adresse": "Адрес конференции",
  "Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).": "Адрес аудиопотока (http/https, rtmp, rtsp или srt).",
- "In den Zeitfenstern automatisch weiterleiten": "Автоматически передавать в окна времени",
  "Zeitfenster": "Окна времени",
  "Noch keine Zeiten eingetragen.": "Время ещё не задано.",
  "Beginn": "Начало",

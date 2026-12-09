@@ -29,6 +29,8 @@ def test_pruefen():
     cfg = konferenz.pruefen({"url": f" {URL} ", "fenster": [
         {"von": "2026-12-13T09:00", "bis": "2026-12-13T10:00"}, {"von": "2026-12-12T09:30", "bis": "2026-12-12T12:00"}]})
     assert cfg["url"] == URL and cfg["aktiv"] is True
+    # Ausschalten geht nicht mehr — automatisch weiterleiten ist immer an
+    assert konferenz.pruefen({"url": URL, "aktiv": False})["aktiv"] is True
     assert [f["von"] for f in cfg["fenster"]] == ["2026-12-12T09:30", "2026-12-13T09:00"]   # sortiert
     assert konferenz.pruefen({"url": "live.example.org"})["url"] == "https://live.example.org"
     for falsch in ({"url": "ftp://x"}, {"fenster": [{"von": "morgen", "bis": "x"}]},

@@ -664,7 +664,6 @@
  "Von Hand gesteuert — der Zeitplan greift wieder, wenn das aktuelle Zeitfenster beginnt oder endet.": "Controlled by hand — the schedule applies again when the current time window begins or ends.",
  "Konferenz-Adresse": "Conference address",
  "Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).": "Address of the audio stream (http/https, rtmp, rtsp or srt).",
- "In den Zeitfenstern automatisch weiterleiten": "Relay automatically during the time windows",
  "Zeitfenster": "Time windows",
  "Noch keine Zeiten eingetragen.": "No times entered yet.",
  "Beginn": "Start",

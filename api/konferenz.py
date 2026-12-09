@@ -74,7 +74,8 @@ def pruefen(roh: dict) -> dict:
             raise ValueError("Ein Zeitfenster endet, bevor es beginnt")
         fenster.append({"von": von.isoformat(timespec="minutes"), "bis": bis.isoformat(timespec="minutes")})
     fenster.sort(key=lambda f: f["von"])
-    return {"url": url, "aktiv": bool(roh.get("aktiv", True)), "fenster": fenster}
+    # Automatisch weiterleiten ist immer an (die Oberfläche zeigt den Schalter nicht mehr).
+    return {"url": url, "aktiv": True, "fenster": fenster}
 
 
 def im_fenster(cfg: dict, jetzt: datetime) -> bool:
@@ -115,7 +116,8 @@ async def lesen(db) -> dict:
     if zeile is None or not zeile.value:
         return leer()
     try:
-        return {**leer(), **json.loads(zeile.value)}
+        # „aktiv“ ist immer an — auch wenn früher einmal ausgeschaltet gespeichert wurde.
+        return {**leer(), **json.loads(zeile.value), "aktiv": True}
     except ValueError:
         return leer()
 
