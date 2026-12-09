@@ -103,6 +103,7 @@ def test_seite_und_spiegel(client):
     assert "/anzeige?spiegel=1" in r.text and "tontechnikLiedanzeige()" in r.text
     # Vor/Zurück: schaltet über den gemeinsamen Stand und meldet den Schritt
     assert "schalten(-1)" in r.text and "schalten(1)" in r.text
+    assert "@click=\"springen(i)\"" not in r.text   # die Liste ist nur zum Schauen, schaltet nichts
     assert "/api/anzeige/stand" in r.text and "/api/anzeige/zeiger" in r.text
     assert "window.ANZEIGE_SPIEGEL = true" in client.get("/anzeige?spiegel=1").text
     assert "window.ANZEIGE_SPIEGEL = false" in client.get("/anzeige").text
@@ -286,3 +287,16 @@ async def test_handangabe_bleibt_und_unsicheres_wird_nicht_eingetragen(db_sessio
 
 def test_prediger_auf_der_liedanzeige(client):
     assert client.get("/api/anzeige/prediger").json() == {"erkennung": None}
+
+
+def test_punkt_details_kennzeichnen_notizen():
+    """Die Felder tragen ihren Schlüssel — die Seite hebt Notizen und Beschreibung hervor."""
+    import json as _json
+    from models import ChorProgramm
+    from routers.anzeige import punkt_details
+    p = ChorProgramm(id=1, name="Gottesdienst", herkunft="app",
+                     punkte=_json.dumps([{"id": 7, "kurz": "Gebet", "typ": "Gebet"}]),
+                     roh=_json.dumps({"punkte": [{"id": 7, "art": "Gebet", "titel": "Gebet",
+                                                  "notizen": "Mikro 3 vorher an", "beschreibung": "kurz"}]}))
+    felder = {f["feld"]: f["wert"] for f in punkt_details(p, 0)["felder"]}
+    assert felder["notizen"] == "Mikro 3 vorher an" and felder["beschreibung"] == "kurz"

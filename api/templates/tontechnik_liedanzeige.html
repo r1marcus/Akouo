@@ -95,11 +95,13 @@
 
                     <p class="text-sm text-red-300" x-show="fehler" x-cloak x-text="fehler"></p>
 
-                    <dl class="divide-y divide-white/5 rounded-xl bg-white/[0.03]" x-show="details && details.felder.length" x-cloak>
+                    {# Zusatzinformationen groß; Notizen und Beschreibung hervorgehoben #}
+                    <dl class="space-y-3" x-show="details && details.felder.length" x-cloak>
                         <template x-for="f in (details ? details.felder : [])" :key="f.name">
-                            <div class="grid grid-cols-[8rem_minmax(0,1fr)] gap-3 px-3 py-2 text-sm">
-                                <dt class="text-zinc-500" x-text="f.name"></dt>
-                                <dd class="text-zinc-100 whitespace-pre-line break-words" x-text="f.wert"></dd>
+                            <div :class="wichtig(f) ? 'rounded-xl border border-amber-400/30 bg-amber-500/10 p-4' : 'rounded-xl bg-white/[0.03] px-4 py-3'">
+                                <dt class="eyebrow" :class="wichtig(f) ? 'text-amber-300' : ''" x-text="f.name"></dt>
+                                <dd class="mt-1 whitespace-pre-line break-words text-zinc-100"
+                                    :class="wichtig(f) ? 'text-2xl leading-snug' : 'text-xl'" x-text="f.wert"></dd>
                             </div>
                         </template>
                     </dl>
@@ -112,10 +114,11 @@
                         <span class="text-zinc-300" x-text="details ? details.naechster : ''"></span>
                     </div>
 
-                    {# Das ganze Programm zur Orientierung #}
-                    <ol class="max-h-80 overflow-y-auto rounded-xl border border-white/5 text-sm">
+                    {# Das ganze Programm zur Orientierung — frei scrollbar, wirkt nicht auf den
+                       Chormonitor; umgeschaltet wird nur mit den Knöpfen oben. #}
+                    <ol class="max-h-[60vh] overflow-y-auto overscroll-contain rounded-xl border border-white/5 text-base">
                         <template x-for="(p, i) in programm.punkte" :key="i">
-                            <li class="flex gap-2 px-3 py-1.5 cursor-pointer hover:bg-white/5" @click="springen(i)"
+                            <li class="flex gap-2 px-3 py-2"
                                 :class="i === index ? 'bg-emerald-500/15 text-emerald-100' : 'text-zinc-400'">
                                 <span class="w-6 shrink-0 text-right tabular-nums text-zinc-600" x-text="i + 1"></span>
                                 <span class="min-w-0 truncate" x-text="p.kurz"></span>
@@ -194,6 +197,8 @@ function tontechnikLiedanzeige() {
         },
 
         schalten(schritt) { this.springen(this.index + schritt); },
+
+        wichtig(f) { return f.feld === 'notizen' || f.feld === 'beschreibung'; },
 
         // Wie der Dirigent blättern: den ganzen Stand mit neuem Punkt an alle verteilen
         // (Chorbildschirm, Dirigent, Spiegel) und den Schritt fürs Protokoll melden.

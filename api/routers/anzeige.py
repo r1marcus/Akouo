@@ -306,7 +306,7 @@ def punkt_details(p: ChorProgramm, index: int) -> dict:
             for feld in ("hinweis", "besetzung"):
                 if stueck.get(feld):
                     werte["liednummer"] = f"{werte['liednummer']} ({stueck[feld]})".strip()
-    felder = [{"name": uebersetze(name), "wert": str(werte[k]).strip()}
+    felder = [{"feld": k, "name": uebersetze(name), "wert": str(werte[k]).strip()}
               for k, name in DETAIL_FELDER if str(werte.get(k) or "").strip()]
     return {
         "programm": {"id": p.id, "name": p.name, "herkunft": p.herkunft or "pdf",
