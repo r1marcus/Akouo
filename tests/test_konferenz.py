@@ -142,4 +142,5 @@ def test_navigation_weitere():
     html = templates.env.get_template("partials/navigation.html").render(path="/konferenz")
     for ziel in ("/tontechnik-liedanzeige", "/konferenz", "/archiv", "/settings", "/checkliste"):
         assert f'href="{ziel}"' in html
-    assert "Weitere" in html and "/api/konferenz/start" in html
+    # Kein Schnellstart im Menü „Weitere“ — gestartet wird auf der Konferenz-Seite
+    assert "Weitere" in html and "/api/konferenz/start" not in html

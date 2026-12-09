@@ -40,17 +40,7 @@
                 <button type="button" @click="offen = false" class="w-10 h-10 rounded-full bg-white/5 text-zinc-400 hover:text-zinc-100"
                         aria-label="{{ t('Schließen') }}">✕</button>
             </div>
-            {# Schnellknopf: Konferenz sofort auf unseren Stream geben #}
-            <button type="button" x-data="{ laeuft: false }"
-                    @click="laeuft = true; fetch('/api/konferenz/start', {method: 'POST'})
-                        .then(r => r.json().then(d => { if (!r.ok) throw new Error(d.detail || r.status); }))
-                        .then(() => { location.href = '/konferenz'; })
-                        .catch(e => { laeuft = false; window.dispatchEvent(new CustomEvent('toast', {detail: e.message})); })"
-                    :disabled="laeuft"
-                    class="mt-4 w-full btn h-12 px-4 text-base bg-emerald-600 text-white hover:bg-emerald-500 disabled:opacity-50">
-                ▶ {{ t("Jetzt Konferenz übertragen") }}
-            </button>
-            <div class="mt-3 grid gap-2 sm:grid-cols-2">
+            <div class="mt-4 grid gap-2 sm:grid-cols-2">
                 {% for href, label, hinweis in weitere %}
                 <a href="{{ href }}"
                    class="block rounded-2xl border px-4 py-3 transition-colors

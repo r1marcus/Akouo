@@ -58,15 +58,25 @@
 
     {# ── Einstellungen ─────────────────────────────────────────────────── #}
     <section class="card space-y-4">
-        <label class="block">
+        {# Adresse als Text; erst „Bearbeiten“ öffnet das Feld (gespeichert wird mit „Speichern“) #}
+        <div>
             <span class="eyebrow">{{ t("Konferenz-Adresse") }}</span>
-            <input x-model="cfg.url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
-                   placeholder="https://…/stream.mp3"
-                   class="field mt-1 w-full font-mono text-sm">
-            <span class="mt-1 block text-xs text-zinc-500">{{ t("Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).") }}
-                <button type="button" class="underline hover:text-zinc-300" x-show="cfg.url !== 'https://live.example.org'"
-                        @click="cfg.url = 'https://live.example.org'">{{ t("Standard: live.example.org") }}</button></span>
-        </label>
+            <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2" x-show="!urlBearbeiten && cfg.url">
+                <span class="min-w-0 basis-full sm:flex-1 break-words font-mono text-sm text-zinc-100" x-text="cfg.url"></span>
+                <button type="button" @click="urlBearbeiten = true; $nextTick(() => $refs.url.focus())"
+                        class="btn h-10 shrink-0 px-3 text-sm bg-white/5 text-zinc-200 hover:bg-white/10">
+                    ✎ {{ t("Bearbeiten") }}
+                </button>
+            </div>
+            <div x-show="urlBearbeiten || !cfg.url" x-cloak>
+                <input x-ref="url" x-model="cfg.url" type="url" inputmode="url" autocomplete="off" spellcheck="false"
+                       placeholder="https://…/stream.mp3" aria-label="{{ t('Konferenz-Adresse') }}"
+                       class="field mt-1 w-full font-mono text-sm">
+                <span class="mt-1 block text-xs text-zinc-500">{{ t("Adresse des Audio-Streams (http/https, rtmp, rtsp oder srt).") }}
+                    <button type="button" class="underline hover:text-zinc-300" x-show="cfg.url !== 'https://live.example.org'"
+                            @click="cfg.url = 'https://live.example.org'">{{ t("Standard: live.example.org") }}</button></span>
+            </div>
+        </div>
 
         <label class="flex items-center gap-3 text-sm text-zinc-200">
             <input type="checkbox" class="h-5 w-5" x-model="cfg.aktiv">
@@ -106,6 +116,7 @@ function konferenzSeite() {
         fehler: '',
         gespeichert: false,
         beschaeftigt: false,
+        urlBearbeiten: false,
 
         async starten() {
             try { this.cfg = await fetch('/api/konferenz/einstellungen').then(r => r.json()); } catch (e) { }
@@ -157,7 +168,7 @@ function konferenzSeite() {
                     method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(this.cfg)});
                 const d = await r.json();
                 if (!r.ok) throw new Error(d.detail || r.status);
-                this.cfg = d; this.gespeichert = true;
+                this.cfg = d; this.gespeichert = true; this.urlBearbeiten = false;
                 setTimeout(() => this.gespeichert = false, 3000);
                 this.laden();
             } catch (e) { this.fehler = e.message; }
