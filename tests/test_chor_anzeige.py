@@ -256,6 +256,26 @@ def test_stand_ueber_die_api(client, bildschirm):
     assert client.post("/api/anzeige/stand", json={"quelle": "pc1", "folge": 2, "stand": gross}).status_code == 413
 
 
+def test_einblendung_der_tontechnik_geht_an_alle_und_laesst_den_stand_in_ruhe(client, bildschirm):
+    bildschirm.setzen({"zeilen": ["MC 12"]}, "pc1", 1)
+    q = bildschirm.abonnieren()
+    r = client.post("/api/anzeige/einblendung", json={"text": "  Bitte aufstehen\n"})
+    assert r.json() == {"text": "Bitte aufstehen"}
+    assert q.get_nowait() == ("einblendung", "Bitte aufstehen")
+    assert client.get("/api/anzeige/einblendung").json() == {"text": "Bitte aufstehen"}
+    assert bildschirm.stand == {"zeilen": ["MC 12"]} and bildschirm.version == 1
+    # Leerer Text blendet aus
+    assert client.post("/api/anzeige/einblendung", json={"text": ""}).json() == {"text": None}
+    assert q.get_nowait() == ("einblendung", None)
+    assert client.post("/api/anzeige/einblendung", json={"text": "x" * 501}).status_code == 413
+
+
+def test_seiten_zeigen_die_einblendung(client):
+    assert "einblendungEinpassen" in client.get("/anzeige").text
+    t = client.get("/tontechnik-liedanzeige").text
+    assert "einblendungSenden" in t and "/api/anzeige/einblendung" in t
+
+
 def test_seite_kennt_den_fingerabdruck_der_einstellungen(client):
     from routers import anzeige
     r = client.get("/anzeige")

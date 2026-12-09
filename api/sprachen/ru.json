@@ -685,5 +685,13 @@
  "Schaltet den Chorbildschirm für alle um.": "Переключает экран хора для всех.",
  "Ganzes Programm": "Вся программа",
  "Programm zuklappen": "Свернуть программу",
- "Standardadresse": "Адрес по умолчанию"
+ "Standardadresse": "Адрес по умолчанию",
+ "Text einblenden": "Показать текст",
+ "Einblendung ausblenden": "Скрыть текст",
+ "Eingeblendet": "Показано",
+ "z. B. Bitte aufstehen": "напр. Пожалуйста, встаньте",
+ "Auf dem Chorbildschirm zeigen": "Показать на экране хора",
+ "Enter zeigt, Umschalt+Enter macht eine neue Zeile.": "Enter — показать, Shift+Enter — новая строка.",
+ "Einblenden nicht geklappt": "Не удалось показать текст",
+ "Der Text ist zu lang": "Текст слишком длинный"
 }

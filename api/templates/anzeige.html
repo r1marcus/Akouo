@@ -58,6 +58,12 @@
         .ecke-unten-links { bottom: 1.5vh; left: 1.5vh; }
         .kleine-uhr.digital { width: auto; padding: 0 1vh; }
         svg { width: 100%; height: 100%; }
+        /* Text der Tontechnik — liegt über allem, bis sie ihn wieder ausblendet */
+        .einblendung { position: fixed; inset: 0; z-index: 50; display: flex; align-items: center;
+                       justify-content: center; padding: 4vh 4vw; background: var(--hintergrund);
+                       box-shadow: inset 0 0 0 1.5vh var(--markierung); }
+        .einblendung div { white-space: pre-wrap; text-align: center; line-height: 1.15;
+                           font-weight: bold; max-width: 92vw; }
     </style>
     <script>
     window.AKOUO_T = {{ sprach_katalog() | tojson }};
@@ -115,6 +121,11 @@
 
     <div class="hinweis" x-show="meldung" x-text="meldung" x-cloak></div>
 
+    {# ── Einblendung der Tontechnik, über allem ─────────────────────────── #}
+    <div class="einblendung" x-show="einblendung" x-cloak x-ref="einblendung">
+        <div :style="'font-size:' + einblendungGroesse + 'px'" x-text="einblendung"></div>
+    </div>
+
     {# ── Kleine Uhr in der Ecke ─────────────────────────────────────────── #}
     <div class="kleine-uhr" x-show="kleineUhr()" x-cloak
          :class="['ecke-' + cfg.uhr_ecke.replace(' ', '-'), analog ? '' : 'digital']">
@@ -170,6 +181,8 @@ function chorbildschirm() {
         index: 0,
         voll: {},                // Index -> Volltext statt Kurztext
         oben: 0,
+        einblendung: '',          // Text der Tontechnik über allem ('' = keiner)
+        einblendungGroesse: 40,
         SPIEGEL_ROLLT: SPIEGEL,   // fürs Template: im Spiegel ist das Programm verschiebbar
         _frei: false,
         zeilenZahl: Math.max(3, Number(cfg.programm_zeilen) || 5),
@@ -188,6 +201,10 @@ function chorbildschirm() {
         _bereit: false,
 
         starten() {
+            // Die Einblendung neu einpassen, sobald sie sichtbar wird oder sich ihr Text ändert.
+            if (window.ResizeObserver) {
+                new ResizeObserver(() => this.einblendungEinpassen()).observe(this.$refs.einblendung);
+            }
             // Wer das Archiv verlässt (Zurück, Programm geöffnet, F8, Uhr, Tippen …),
             // sieht dessen Hinweis nicht mehr.
             this.$watch('ansicht', (neu) => {
@@ -264,6 +281,11 @@ function chorbildschirm() {
                 }
             });
             quelle.addEventListener('puls', lebt);
+            quelle.addEventListener('einblendung', e => {
+                lebt();
+                this.einblendung = JSON.parse(e.data) || '';
+                this.$nextTick(() => this.einblendungEinpassen());
+            });
             quelle.onerror = () => {
                 if (quelle.readyState === EventSource.CLOSED && verbindung === quelle) {
                     setTimeout(() => { if (verbindung === quelle) this.verbinden(); }, 3000);
@@ -400,6 +422,23 @@ function chorbildschirm() {
             this.modusGroesse = passend(this.modus, b, h * 0.6);
             const zeilenHoehe = (h * 0.86) / this.zeilenZahl;
             this.punktGroessen = this.sichtbar().map(z => passend(z, b * 0.96, zeilenHoehe * 0.8));
+            this.einblendungEinpassen();
+        },
+
+        // Einblendung so groß wie möglich: darf umbrechen, muss aber ganz zu sehen sein.
+        einblendungEinpassen() {
+            const box = this.$refs.einblendung, el = box && box.firstElementChild;
+            // Noch nicht sichtbar: Der ResizeObserver (starten) ruft wieder, sobald sie es ist.
+            if (!this.einblendung || !el || !box.clientHeight || !el.clientWidth) return;
+            const h = box.clientHeight * 0.88;
+            let klein = 8, gross = Math.max(window.innerHeight * 0.5, 9);
+            while (gross - klein > 1) {
+                const mitte = (klein + gross) / 2;
+                el.style.fontSize = mitte + 'px';
+                if (el.scrollWidth <= el.clientWidth + 1 && el.scrollHeight <= h) klein = mitte; else gross = mitte;
+            }
+            this.einblendungGroesse = Math.floor(klein);
+            el.style.fontSize = this.einblendungGroesse + 'px';
         },
 
         // ── Tastatur ────────────────────────────────────────────────────────

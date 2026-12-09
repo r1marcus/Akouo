@@ -685,5 +685,13 @@
  "Schaltet den Chorbildschirm für alle um.": "Switches the choir screen for everyone.",
  "Ganzes Programm": "Whole programme",
  "Programm zuklappen": "Collapse programme",
- "Standardadresse": "Default address"
+ "Standardadresse": "Default address",
+ "Text einblenden": "Show text",
+ "Einblendung ausblenden": "Hide text",
+ "Eingeblendet": "Showing",
+ "z. B. Bitte aufstehen": "e.g. Please stand up",
+ "Auf dem Chorbildschirm zeigen": "Show on the choir screen",
+ "Enter zeigt, Umschalt+Enter macht eine neue Zeile.": "Enter shows it, Shift+Enter adds a new line.",
+ "Einblenden nicht geklappt": "Could not show the text",
+ "Der Text ist zu lang": "The text is too long"
 }

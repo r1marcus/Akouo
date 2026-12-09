@@ -96,6 +96,12 @@ class Bildschirm:
         self.folge = 0
         self._folge: dict[str, int] = {}
         self._abos: set[asyncio.Queue] = set()
+        # Text, den die Tontechnik über alles legt („Bitte aufstehen“) — None = nichts.
+        self.einblendung: Optional[str] = None
+
+    def einblenden(self, text: Optional[str]) -> None:
+        self.einblendung = text or None
+        self._verteilen(("einblendung", self.einblendung))
 
     def setzen(self, stand: dict, quelle: str, folge: int) -> bool:
         # Anfragen einer Seite können sich überholen — eine ältere darf die neuere nicht
@@ -140,6 +146,28 @@ class StandMeldung(BaseModel):
 @router.get("/api/anzeige/stand")
 async def stand_lesen() -> dict:
     return bildschirm.nachricht()
+
+
+class Einblendung(BaseModel):
+    text: str = ""
+
+
+EINBLENDUNG_MAX_ZEICHEN = 500
+
+
+@router.get("/api/anzeige/einblendung")
+async def einblendung_lesen() -> dict:
+    return {"text": bildschirm.einblendung}
+
+
+@router.post("/api/anzeige/einblendung")
+async def einblendung_setzen(e: Einblendung) -> dict:
+    """Tontechnik legt einen Text über den Chorbildschirm; leerer Text blendet ihn aus."""
+    text = e.text.strip()
+    if len(text) > EINBLENDUNG_MAX_ZEICHEN:
+        raise HTTPException(status_code=413, detail=uebersetze("Der Text ist zu lang"))
+    bildschirm.einblenden(text)
+    return {"text": bildschirm.einblendung}
 
 
 @router.post("/api/anzeige/stand")
@@ -193,6 +221,7 @@ async def ereignisse(request: Request) -> StreamingResponse:
     async def strom():
         try:
             yield _sse("stand", bildschirm.nachricht())
+            yield _sse("einblendung", bildschirm.einblendung)
             kennung = await _kennung_lesen()
             if kennung:
                 yield _sse("einstellungen", kennung)
