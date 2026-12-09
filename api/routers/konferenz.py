@@ -31,6 +31,9 @@ async def einstellungen_speichern(eingabe: dict, db: AsyncSession = Depends(get_
     except ValueError as fehler:
         raise HTTPException(status_code=422, detail=uebersetze(str(fehler)))
     await konferenz.speichern(db, cfg)
+    # Neue Zeiten gespeichert: ab jetzt gilt der Plan, nicht ein früherer Handgriff.
+    # Ein Fenster, das schon begonnen hat und noch läuft, startet damit sofort.
+    konferenz.hand = None
     async with httpx.AsyncClient(timeout=10.0) as client:
         await konferenz.abgleichen(client, cfg, datetime.now())    # sofort wirken lassen
     return cfg

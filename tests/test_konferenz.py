@@ -146,3 +146,24 @@ def test_navigation_weitere():
         assert f'href="{ziel}"' in html
     # Kein Schnellstart im Menü „Weitere“ — gestartet wird auf der Konferenz-Seite
     assert "Weitere" in html and "/api/konferenz/start" not in html
+
+
+def test_speichern_mit_laufendem_fenster_startet_auch_nach_handstopp(client, monkeypatch):
+    """Beginn schon vorbei, Ende in der Zukunft: Speichern startet sofort — auch wenn
+    vorher jemand von Hand „Übertragung beenden“ gedrückt hat."""
+    from datetime import timedelta
+    gerufen = []
+
+    async def merken(client_, cfg, jetzt):
+        gerufen.append(konferenz.soll_laufen(cfg, jetzt, konferenz.hand))
+        return None
+    monkeypatch.setattr(konferenz, "abgleichen", merken)
+    jetzt = datetime.now().replace(second=0, microsecond=0)
+    fenster = [{"von": (jetzt - timedelta(minutes=30)).isoformat(timespec="minutes"),
+                "bis": (jetzt + timedelta(hours=1)).isoformat(timespec="minutes")}]
+    cfg = {"url": URL, "aktiv": True, "fenster": fenster}
+    konferenz.hand_setzen(cfg, False, jetzt)          # von Hand gestoppt, mitten im Fenster
+    assert konferenz.soll_laufen(cfg, jetzt, konferenz.hand) is False
+    r = client.put("/api/konferenz/einstellungen", json=cfg)
+    assert r.status_code == 200
+    assert konferenz.hand is None and gerufen == [True]

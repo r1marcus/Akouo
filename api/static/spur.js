@@ -51,6 +51,7 @@
       _audio: null,
       _takt: null,
       _danteStart: 0,
+      _lauf: 0,               // zählt Starts — eine späte Antwort gehört evtl. zu einem alten
 
       init() {
         // Über Dante ist Vorgabe, wenn eingerichtet (AUDIO_OUTPUT_CHANNELS) — wer es einmal
@@ -103,10 +104,25 @@
 
       async _dante(sessionId, von, bis) {
         this.stop();
+        // Sofort als „läuft“ markieren: die Ansicht startet ihre Zeichenschleife direkt nach
+        // dem Klick und hört auf, wenn sie im ersten Bild nichts Laufendes sieht — sonst
+        // bliebe der Cursor stehen, solange Akouo antwortet.
+        const nr = ++this._lauf;
+        Object.assign(this, {laeuft: true, session: sessionId, von, bis, position: von, _danteStart: Date.now()});
         try {
           await anfrage(`/api/sessions/${sessionId}/rueckspiel`, json('POST', {from_s: von, to_s: bis}));
-        } catch (e) { toast(trf('Rückspiel über Dante: {fehler}', {fehler: e.message})); return; }
-        Object.assign(this, {laeuft: true, session: sessionId, von, bis, position: von, _danteStart: Date.now()});
+        } catch (e) {
+          if (nr === this._lauf) { this.laeuft = false; this.position = null; }
+          toast(trf('Rückspiel über Dante: {fehler}', {fehler: e.message}));
+          return;
+        }
+        if (nr !== this._lauf) {
+          // Während des Startens gestoppt (oder neu gestartet): Akouo hat erst danach
+          // angefangen — wieder still machen, falls nichts Neues läuft.
+          if (!this.laeuft) fetch('/api/sessions/rueckspiel/stop', {method: 'POST'}).catch(() => { });
+          return;
+        }
+        this._danteStart = Date.now();
         this._takt = setInterval(() => {
           this.position = this.von + (Date.now() - this._danteStart) / 1000;
           if (this.position >= this.bis) this.stop();
@@ -124,6 +140,7 @@
         }
         clearInterval(this._takt);
         this._takt = null;
+        this._lauf++;
         this.laeuft = false;
         this.position = null;
       },
