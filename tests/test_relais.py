@@ -81,7 +81,7 @@ async def test_laufende_aufnahme_wird_nie_angefasst(aktiv):
 @pytest.mark.asyncio
 async def test_ausschalten_stoppt_und_exportiert_ohne_station(aktiv):
     relais._merken(7)
-    aktiv["session"] = SimpleNamespace(id=7)
+    aktiv["session"] = SimpleNamespace(id=7, service_type=online.NUR_TEAM)
     w = relais.Waechter()
     teile = [{"marker_id": 1, "exportieren": True}, {"marker_id": 2, "exportieren": False},
              {"marker_id": 3, "exportieren": True}]
@@ -98,7 +98,7 @@ async def test_ausschalten_stoppt_und_exportiert_ohne_station(aktiv):
 @pytest.mark.asyncio
 async def test_aus_nach_neustart_der_api_stoppt_die_gemerkte_aufnahme(aktiv):
     relais._merken(7)
-    aktiv["session"] = SimpleNamespace(id=7)
+    aktiv["session"] = SimpleNamespace(id=7, service_type=online.NUR_TEAM)
     with patch.object(sessions, "stop_session", AsyncMock()) as stop, \
          patch.object(relais, "nachbearbeiten", AsyncMock()) as nach:
         await _lesungen(relais.Waechter(), False, False)
@@ -161,3 +161,38 @@ async def test_ohne_netzfreigabe_liest_curl(monkeypatch):
     async with httpx.AsyncClient(transport=httpx.MockTransport(gesperrt)) as c:
         assert await relais.lesen(c, "http://relais.test") is True
     relais._curl.assert_awaited_once_with("http://relais.test/rpc/Switch.GetStatus?id=0")
+
+
+@pytest.mark.asyncio
+async def test_tontechnik_uebernimmt_die_probe(aktiv, monkeypatch):
+    """Gottesdienst geht vor: läuft die Relais-Probe, beendet der Start des Tontechnikers sie."""
+    relais._merken(7)
+    aktiv["session"] = SimpleNamespace(id=7, service_type=online.NUR_TEAM)
+    monkeypatch.setattr(relais, "_nachbearbeiten_sicher", AsyncMock())
+    with patch.object(sessions, "stop_session", AsyncMock()) as stop:
+        assert await relais.uebernehmen(object()) == 7
+    stop.assert_awaited_once()
+    assert relais._gemerkt() is None
+    # Schaltet der Dirigent danach aus, bleibt die Aufnahme des Tontechnikers unberührt
+    aktiv["session"] = SimpleNamespace(id=8, service_type="Gottesdienst")
+    with patch.object(sessions, "stop_session", AsyncMock()) as stop:
+        await _lesungen(relais.Waechter(), True, True, False, False)
+    stop.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ohne_probe_uebernimmt_nichts(aktiv):
+    aktiv["session"] = SimpleNamespace(id=3, service_type="Gottesdienst")   # von Hand gestartet
+    with patch.object(sessions, "stop_session", AsyncMock()) as stop:
+        assert await relais.uebernehmen(object()) is None
+    stop.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_ausschalten_stoppt_keinen_gottesdienst(aktiv):
+    """Selbst wenn die gemerkte ID zu einem Gottesdienst gehört: nur Proben stoppt das Relais."""
+    relais._merken(7)
+    aktiv["session"] = SimpleNamespace(id=7, service_type="Gottesdienst")
+    with patch.object(sessions, "stop_session", AsyncMock()) as stop:
+        await relais.ausschalten()
+    stop.assert_not_called()

@@ -13,6 +13,10 @@ Vorsicht ist eingebaut, weil das Relais auch während eines Gottesdienstes gesch
 kann: Läuft schon eine Aufnahme, startet das Relais keine zweite. Ausschalten stoppt nur
 eine Aufnahme, die das Relais selbst gestartet hat. Ein Schaltzustand zählt erst, wenn er
 zweimal hintereinander gelesen wurde — ein einzelner Aussetzer im Netz schaltet nichts.
+
+Ein Gottesdienst geht vor: Startet der Tontechniker in Akouo eine Aufnahme, während die
+Probe läuft, wird die Probe beendet und nachbearbeitet (uebernehmen) und seine Aufnahme
+beginnt. Was der Tontechniker gestartet hat, kann das Relais nie anhalten.
 """
 from __future__ import annotations
 
@@ -28,7 +32,7 @@ from sqlalchemy import select
 
 import online
 from database import AsyncSessionLocal
-from models import RecordingSession
+from models import RecordingSession, SegmentExport
 
 _log = logging.getLogger(__name__)
 
@@ -120,16 +124,53 @@ async def ausschalten() -> None:
         return
     async with AsyncSessionLocal() as db:
         aktiv = await _aktive_session(db)
-        if aktiv is None or aktiv.id != gemerkt:
-            # Schon von Hand gestoppt, oder eine andere Aufnahme läuft: nichts anfassen
+        if aktiv is None or aktiv.id != gemerkt or aktiv.service_type != online.NUR_TEAM:
+            # Schon von Hand gestoppt, oder eine andere Aufnahme läuft: nichts anfassen.
+            # Hat der Tontechniker die Probe von Hand gestoppt, geht sie trotzdem online.
             _merken(None)
             stand["letzte_aktion"] = "aus — Relais-Aufnahme lief nicht mehr"
+            if aktiv is None or aktiv.id != gemerkt:
+                alt = await db.get(RecordingSession, gemerkt)
+                schon = (await db.execute(select(SegmentExport.id).where(
+                    SegmentExport.session_id == gemerkt).limit(1))).first()
+                if alt is not None and alt.status == "stopped" and schon is None:
+                    await nachbearbeiten(gemerkt)
             return
         await sessions.stop_session(db)
     _merken(None)
     stand["letzte_aktion"] = f"aus — Aufnahme {gemerkt} gestoppt, Export läuft"
     _log.info("Relais aus: Aufnahme %s gestoppt", gemerkt)
     await nachbearbeiten(gemerkt)
+
+
+def ist_relais_aufnahme(session_id: Optional[int]) -> bool:
+    gemerkt = stand["session_id"] or _gemerkt()
+    return session_id is not None and gemerkt == session_id
+
+
+async def uebernehmen(db) -> Optional[int]:
+    """Der Tontechniker startet eine Aufnahme, während die Probe des Relais läuft: Probe
+    beenden (Nachbearbeitung im Hintergrund), damit seine Aufnahme starten kann. Läuft
+    keine Relais-Aufnahme, passiert nichts."""
+    from routers import sessions
+    aktiv = await _aktive_session(db)
+    if aktiv is None or not ist_relais_aufnahme(aktiv.id):
+        return None
+    probe = aktiv.id
+    await sessions.stop_session(db)
+    _merken(None)
+    stand["letzte_aktion"] = f"Tontechnik hat übernommen — Probe {probe} beendet, Export läuft"
+    _log.info("Relais: Tontechnik übernimmt, Probe %s beendet", probe)
+    asyncio.create_task(_nachbearbeiten_sicher(probe))
+    return probe
+
+
+async def _nachbearbeiten_sicher(session_id: int) -> None:
+    try:
+        await nachbearbeiten(session_id)
+    except Exception as e:  # noqa: BLE001 — Hintergrund: protokollieren, nicht abstürzen
+        stand["fehler"] = f"Export Probe {session_id}: {e}"[:200]
+        _log.exception("Relais: Nachbearbeitung fehlgeschlagen")
 
 
 async def nachbearbeiten(session_id: int) -> list[int]:

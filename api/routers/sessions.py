@@ -54,6 +54,9 @@ async def _get_active_session(db: AsyncSession) -> Optional[RecordingSession]:
 
 @router.post("/start")
 async def start_session(req: StartSessionRequest, db: AsyncSession = Depends(get_db)):
+    # Gottesdienst geht vor Probe: eine laufende Relais-Aufnahme macht Platz
+    import relais
+    await relais.uebernehmen(db)
     async with httpx.AsyncClient(timeout=10.0) as client:
         try:
             response = await client.post(
@@ -366,6 +369,9 @@ async def session_status(db: AsyncSession = Depends(get_db)):
     if isinstance(daten, dict) and daten.get("state") in ("recording", "paused"):
         aktiv = await _get_active_session(db)
         daten["session_id"] = aktiv.id if aktiv else None
+        # Vom Relais gestartete Probe: der Tontechniker darf eine eigene Aufnahme starten
+        import relais
+        daten["relais_aufnahme"] = bool(aktiv) and relais.ist_relais_aufnahme(aktiv.id)
     return daten
 
 
