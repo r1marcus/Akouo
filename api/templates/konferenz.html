@@ -90,8 +90,9 @@
                     <input type="datetime-local" x-model="f.von" class="field h-11 text-sm" aria-label="{{ t('Beginn') }}">
                     <span class="text-zinc-500">–</span>
                     <input type="datetime-local" x-model="f.bis" class="field h-11 text-sm" aria-label="{{ t('Ende') }}">
-                    <button type="button" @click="cfg.fenster.splice(i, 1)"
+                    <button type="button" @click="cfg.fenster.splice(i, 1)" x-show="f.quelle !== 'app'"
                             class="btn h-11 px-3 text-sm bg-white/[0.06] text-zinc-300 hover:bg-white/10">{{ t("Entfernen") }}</button>
+                    <span x-show="f.quelle === 'app'" x-cloak class="text-xs text-zinc-500">{{ t("aus der Gemeinde-App") }}</span>
                 </div>
             </template>
             <button type="button" @click="fensterDazu()"

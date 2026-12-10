@@ -10,6 +10,7 @@ from sqlalchemy import select
 import automode_sync
 import prediger_erkennung
 import konferenz as konferenz_steuerung
+import konferenz_app
 import relais
 import sprache
 from database import AsyncSessionLocal, engine, get_db
@@ -39,7 +40,10 @@ async def lifespan(app: FastAPI):
     konferenz_takt = asyncio.create_task(konferenz_steuerung.schleife())
     # Startet und stoppt Proben-Aufnahmen mit dem Netzwerk-Relais (nur mit RELAIS_URL)
     relais_takt = asyncio.create_task(relais.schleife())
+    # Holt Konferenz-Zeiten und Fernstart aus dem Tontechnik-Menü der Gemeinde-App
+    konferenz_app_takt = asyncio.create_task(konferenz_app.schleife())
     yield
+    konferenz_app_takt.cancel()
     relais_takt.cancel()
     sync.cancel()
     prediger.cancel()

@@ -25,7 +25,7 @@ API_TESTS := tests/test_archive.py tests/test_current_service.py tests/test_data
              tests/test_uebersetzung_api.py tests/test_app_programm.py \
              tests/test_stream_health.py tests/test_ergaenzen.py tests/test_vermeldungs_suche.py \
              tests/test_pruefung_integration.py tests/test_tontechnik_liedanzeige.py tests/test_konferenz.py \
-             tests/test_relais.py
+             tests/test_relais.py tests/test_konferenz_app.py
 
 AUDIO_TESTS := tests/test_sprecher.py tests/test_konferenz_audio.py tests/test_boundaries.py tests/test_continuous_recording.py tests/test_insights.py \
                tests/test_mp3_export.py tests/test_nas_client.py tests/test_nas_push.py \

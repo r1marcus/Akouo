@@ -80,6 +80,22 @@ def programme_holen(datum: Optional[str] = None, von: Optional[str] = None,
     return programme
 
 
+KONFERENZ = "/api/technik/konferenz/akouo/"
+
+
+def konferenz_holen() -> dict:
+    """Konferenz-Zeiten und offener Start/Stopp-Befehl aus dem Tontechnik-Menü der App."""
+    daten = _anfrage("GET", KONFERENZ).json()
+    if not isinstance(daten, dict) or "version" not in daten:
+        raise ValueError("Antwort der Gemeinde-App ohne 'version'")
+    return daten
+
+
+def konferenz_melden(nutzlast: dict) -> dict:
+    """Welchen Stand Akouo übernommen und welchen Befehl es ausgeführt hat."""
+    return _anfrage("POST", KONFERENZ, json=nutzlast).json()
+
+
 def gespielt_melden(programm_id: int, nutzlast: dict) -> dict:
     """Welche Punkte dran waren. Die App ersetzt die Liste je `quelle` — mehrfach senden schadet nicht."""
     return _anfrage("POST", f"{PFAD}{int(programm_id)}/gespielt/", json=nutzlast).json()

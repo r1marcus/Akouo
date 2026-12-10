@@ -1002,6 +1002,12 @@ Stream — dasselbe Ziel wie der Stream-Knopf (`STREAM_URL`). Der Dante-Eingang 
   beginnt oder endet; danach greift wieder der Plan.
 - **Vorrang:** Läuft unser eigener Stream, wartet die Konferenz (beide Quellen auf demselben
   Mount gehen nicht). Umgekehrt lehnt der Stream-Knopf ab, solange die Konferenz läuft.
+- **Aus der Gemeinde-App:** Im Menü *Tontechnik → Konferenz* der App trägt die Tontechnik
+  Zeiten ein und kann die Übertragung starten oder stoppen. Akouo holt beides alle 15 s ab
+  (über den Audio-Dienst, der die App-Zugangsdaten hat) und meldet zurück, was es übernommen
+  hat — die App zeigt dann einen grünen Haken. Zeitfenster aus der App stehen hier mit dem
+  Hinweis *aus der Gemeinde-App* und werden nur dort geändert; hier eingetragene bleiben.
+  Die Adresse der Konferenz wird nur hier eingestellt.
 
 ---
 
@@ -1014,12 +1020,17 @@ Startskript der API (`run-akouo-api.sh`), danach API neu starten. Ohne die Varia
 - **Relais an** → Aufnahme startet als *Tontechnik und Dirigenten*, der Automodus schneidet mit.
 - **Relais aus** → Aufnahme stoppt, Schnittkanten werden nachgezogen, dann gehen alle Tracks
   als Sammel-Export ins Archiv (NAS, *Sonstige Aufnahmen*) und in die Gemeinde-App — dort nur
-  für Tontechnik und Dirigenten sichtbar. **Nie auf die USB-Station.** Hat der Automodus keine
-  Tracks gefunden, wird die Aufnahme vorher einmal neu erkannt.
+  für Dirigenten und Admins sichtbar; beginnt die Aufnahme in einer festen Probenzeit eines
+  Ensembles (App: *Liedkatalog → Ensembles*), nur für dessen Dirigenten. **Nie auf die
+  USB-Station.** Hat der Automodus keine Tracks gefunden, wird die Aufnahme vorher einmal neu
+  erkannt.
 - **Löschen:** Die Gemeinde-App löscht diese Aufnahmen nach vier Wochen selbst (nachts, Celery).
   Auf dem NAS bleiben sie.
+- **Gottesdienst geht vor:** Läuft eine Probe, zeigt das Dashboard *Probe beenden und Aufnahme
+  starten* — die Probe wird beendet und im Hintergrund nachbearbeitet, dann startet die
+  Aufnahme des Tontechnikers. Die kann das Relais nie anhalten.
 - **Sicherheit:** Läuft schon eine Aufnahme (Gottesdienst), startet das Relais keine zweite.
-  Ausschalten stoppt nur eine Aufnahme, die das Relais gestartet hat. Ein Zustand zählt erst
+  Ausschalten stoppt nur eine Probe, die das Relais gestartet hat. Ein Zustand zählt erst
   nach zwei gleichen Lesungen (alle 2 s). Nach einem Neustart der API startet ein schon
   eingeschaltetes Relais nichts; ein ausgeschaltetes beendet eine noch laufende Relais-Aufnahme.
 - **Stand:** `curl -s localhost:8000/api/relais/status`

@@ -1149,6 +1149,27 @@ async def programme_aus_app(datum: Optional[str] = None, von: Optional[str] = No
         raise HTTPException(status_code=502, detail=f"Gemeinde-App: {type(e).__name__}")
 
 
+@app.get("/api/online/konferenz")
+async def konferenz_aus_app():
+    """Konferenz-Zeiten und Fernstart aus dem Tontechnik-Menü der Gemeinde-App."""
+    if not online_modul.app_eingerichtet():
+        raise HTTPException(status_code=409, detail="Gemeinde-App nicht eingerichtet")
+    try:
+        return await asyncio.to_thread(app_programm_modul.konferenz_holen)
+    except (httpx.HTTPError, RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=502, detail=f"Gemeinde-App: {type(e).__name__}")
+
+
+@app.post("/api/online/konferenz")
+async def konferenz_an_app(nutzlast: dict):
+    if not online_modul.app_eingerichtet():
+        raise HTTPException(status_code=409, detail="Gemeinde-App nicht eingerichtet")
+    try:
+        return await asyncio.to_thread(app_programm_modul.konferenz_melden, nutzlast)
+    except (httpx.HTTPError, RuntimeError, ValueError) as e:
+        raise HTTPException(status_code=502, detail=f"Gemeinde-App: {type(e).__name__}")
+
+
 @app.post("/api/online/programme/{programm_id}/gespielt")
 async def programm_gespielt(programm_id: int, nutzlast: dict):
     """Nach dem Gottesdienst: welche Punkte wirklich auf dem Chorbildschirm standen."""

@@ -74,7 +74,10 @@ def pruefen(roh: dict) -> dict:
             raise ValueError("Ein Zeitfenster hat kein gültiges Datum")
         if bis <= von:
             raise ValueError("Ein Zeitfenster endet, bevor es beginnt")
-        fenster.append({"von": von.isoformat(timespec="minutes"), "bis": bis.isoformat(timespec="minutes")})
+        eintrag = {"von": von.isoformat(timespec="minutes"), "bis": bis.isoformat(timespec="minutes")}
+        if f.get("quelle") == "app":        # in der Gemeinde-App eingetragen (konferenz_app.py)
+            eintrag["quelle"] = "app"
+        fenster.append(eintrag)
     fenster.sort(key=lambda f: f["von"])
     # Automatisch weiterleiten ist immer an (die Oberfläche zeigt den Schalter nicht mehr).
     return {"url": url, "aktiv": True, "fenster": fenster}
