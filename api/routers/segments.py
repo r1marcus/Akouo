@@ -824,7 +824,8 @@ async def export_segment(
         item = online_modul.eintrag(folder, _nas_track_name(seg["nas_nr"], marker.marker_type),
                                     marker.marker_type, seg["nas_nr"], insight,
                                     session.service_type, session.thema,
-                                    quelle=marker.quelle or ergaenzen.QUELLE_HAND)
+                                    quelle=marker.quelle or ergaenzen.QUELLE_HAND,
+                                    beginn=session.started_at)
         if item is not None:
             payload["online"] = item
             # Ersetzen nur, was von hier schon einmal online gestellt wurde

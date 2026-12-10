@@ -1018,6 +1018,13 @@ def test_online_nur_fuer_tontechnik_und_dirigenten():
     assert mit_thema["event"]["title"] == "Chorprobe Weihnachten — Mittwoch, 02.12.2026"
     assert online.eintrag(ordner, "Track-01 - Chorlied.mp3", "Chorlied", 1, None,
                           gottesdienstart="Sonstiges") is None
+    # Mit Beginn: Uhrzeit für die App (feste Probe eines Ensembles) und eigener Unterordner
+    from datetime import datetime
+    probe = online.eintrag(ordner, "Track-01 - Chorlied.mp3", "Chorlied", 1, None,
+                           gottesdienstart=online.NUR_TEAM, beginn=datetime(2026, 12, 2, 19, 34, 50))
+    assert probe["event"]["start_time"] == "19:34"
+    assert probe["recording"]["file_key"] == \
+        "archive/2026/12/02/tontechnik-dirigenten/1934/Track-01_-_Chorlied.mp3"
     assert online.eintrag(ordner, "Track-01 - Vermeldungen.mp3", "Vermeldungen", 1, None,
                           gottesdienstart=online.NUR_TEAM) is None
 

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import json
 import re
-from datetime import date
+from datetime import date, datetime
 from typing import Optional
 
 WOCHENTAGE = {"Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"}
@@ -151,11 +151,15 @@ def _mit_art(ereignis: dict, gottesdienstart: Optional[str], thema: Optional[str
     return ereignis
 
 
-def _team_ereignis(nas_ordner: str, thema: Optional[str]) -> Optional[dict]:
+def _team_ereignis(nas_ordner: str, thema: Optional[str],
+                   beginn: Optional[datetime] = None) -> Optional[dict]:
     """'Sonstige Aufnahmen/2026/2026-12-02' → Event nur für Tontechnik und Dirigenten.
 
     Eigener Slot, damit der file_key nie in einen Gottesdienst-Ordner desselben Tages fällt
-    (der Sammelimport hängt neue Tracks an das Event eines Geschwister-Tracks)."""
+    (der Sammelimport hängt neue Tracks an das Event eines Geschwister-Tracks). Mit dem
+    Beginn der Aufnahme bekommt jede Aufnahme ihren eigenen Unterordner (zwei Proben am
+    selben Tag bleiben getrennt), und die App erkennt an der Uhrzeit die feste Probe eines
+    Ensembles — die sehen dann nur dessen Dirigenten."""
     treffer = _DATUM.findall(nas_ordner)
     if not treffer:
         return None
@@ -164,15 +168,20 @@ def _team_ereignis(nas_ordner: str, thema: Optional[str]) -> Optional[dict]:
     except ValueError:
         return None
     name = (thema or "").strip() or NUR_TEAM
-    return {"date": d.isoformat(),
-            "title": f"{name} — {_WOCHENTAG[d.weekday()]}, {d.strftime('%d.%m.%Y')}",
-            "event_type": "andere", "type_label": NUR_TEAM, "visibility": "team",
-            "slot": "tontechnik-dirigenten"}
+    ereignis = {"date": d.isoformat(),
+                "title": f"{name} — {_WOCHENTAG[d.weekday()]}, {d.strftime('%d.%m.%Y')}",
+                "event_type": "andere", "type_label": NUR_TEAM, "visibility": "team",
+                "slot": "tontechnik-dirigenten"}
+    if beginn is not None:
+        ereignis["start_time"] = beginn.strftime("%H:%M")
+        ereignis["slot"] += "/" + beginn.strftime("%H%M")
+    return ereignis
 
 
 def eintrag(nas_ordner: str, dateiname: str, beitragsart: str, nr: int,
             auswertung=None, gottesdienstart: Optional[str] = None,
-            thema: Optional[str] = None, quelle: str = "hand") -> Optional[dict]:
+            thema: Optional[str] = None, quelle: str = "hand",
+            beginn: Optional[datetime] = None) -> Optional[dict]:
     """Der Eintrag für den Sammelimport der Gemeinde-App — oder None, wenn der Ordner
     keinem Gottesdienst zuzuordnen ist (Hochzeiten, Sonstiges), eine Vermeldung ist (die
     gehen nur als Entwürfe in die App) oder der Track von der Automatik ergänzt und noch
@@ -180,7 +189,7 @@ def eintrag(nas_ordner: str, dateiname: str, beitragsart: str, nr: int,
     if quelle == "luecke_auto" or beitragsart in NIE_ONLINE:
         return None
     if gottesdienstart == NUR_TEAM:
-        ereignis = _team_ereignis(nas_ordner, thema)
+        ereignis = _team_ereignis(nas_ordner, thema, beginn)
         if ereignis is None:
             return None
     else:

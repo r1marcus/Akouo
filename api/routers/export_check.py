@@ -107,7 +107,8 @@ async def export_check(session_id: int, ids: str = "", station: Optional[bool] =
         insight = insights.get(seg["marker_id"])
         nas_datei = _nas_track_name(seg["nas_nr"], typ)
         eintrag = (online_modul.eintrag(ordner, nas_datei, typ, seg["nas_nr"], insight,
-                                        session.service_type, session.thema)
+                                        session.service_type, session.thema,
+                                        beginn=session.started_at)
                    if online else None)
         if eintrag is not None and ereignis is None:
             ereignis = eintrag["event"]
