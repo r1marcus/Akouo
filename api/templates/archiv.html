@@ -57,15 +57,37 @@
                                 </span>
                             </div>
                         </div>
-                        <span class="text-zinc-600" x-text="offen === a.id ? '▾' : '›'"></span>
+                        <span class="text-zinc-600">›</span>
                     </button>
-
-                    {# Segmente derselben Karte wie im Dashboard — per HTMX nachgeladen #}
-                    <div x-show="offen === a.id" x-cloak class="pb-3" :id="'archiv-' + a.id"></div>
                 </li>
             </template>
         </ul>
     </section>
+
+    {# Eine Veranstaltung im eigenen Fenster (11.12.2026) statt aufgeklappt in der Liste.
+       Darin dieselbe Segment-Karte wie im Export-Fenster des Dashboards, per HTMX geladen.
+       Kein backdrop-filter am Fenster: sonst hinge das Prüf-Fenster des Exports an ihm. #}
+    <div x-show="offen !== null" x-cloak class="fixed inset-0 z-[45] flex items-stretch sm:items-center justify-center sm:p-4"
+         role="dialog" aria-modal="true" :aria-label="gewaehlt ? anzGottesdienst(gewaehlt.gottesdienst) : ''"
+         @keydown.escape.window="if (offen !== null && !document.querySelector('[data-export-check-offen]')) schliessen()">
+        <div class="absolute inset-0 bg-black/70" @click="schliessen()"></div>
+        <div class="relative flex max-h-full w-full max-w-5xl flex-col overflow-hidden bg-zinc-950 sm:rounded-2xl sm:border sm:border-white/10 shadow-2xl">
+            <div class="flex items-center gap-3 border-b border-white/10 px-4 py-3">
+                <div class="min-w-0 flex-1" x-show="gewaehlt">
+                    <div class="flex flex-wrap items-baseline gap-x-3">
+                        <span class="text-lg font-semibold tracking-tight text-zinc-100" x-text="gewaehlt && anzGottesdienst(gewaehlt.gottesdienst)"></span>
+                        <span x-show="gewaehlt && gewaehlt.thema" class="text-zinc-400" x-text="gewaehlt && gewaehlt.thema"></span>
+                    </div>
+                    <div class="font-mono text-xs text-zinc-500" x-text="gewaehlt && (datum(gewaehlt.begonnen) + ' · ' + dauer(gewaehlt.dauer_s))"></div>
+                </div>
+                <button type="button" @click="schliessen()" class="ml-auto min-h-11 min-w-11 rounded-lg text-zinc-400 hover:bg-white/5 hover:text-zinc-100"
+                        aria-label="{{ t('Schließen') }}">✕</button>
+            </div>
+            <div class="overflow-y-auto p-3 sm:p-4">
+                <div id="archiv-fenster"><p class="text-sm text-zinc-500">{{ t("Wird geladen …") }}</p></div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <script>
@@ -99,14 +121,18 @@ function archiv() {
       return Math.floor(s / 60) + ' Minuten';
     },
 
+    get gewaehlt() { return this.aufnahmen.find(a => a.id === this.offen) || null; },
+
     oeffnen(a) {
-      if (this.offen === a.id) { this.offen = null; return; }
       this.offen = a.id;
       // Die Segment-Karte des Dashboards wiederverwenden statt sie nachzubauen
-      this.$nextTick(() => {
-        htmx.ajax('GET', `/api/sessions/${a.id}/segments`,
-                  {target: `#archiv-${a.id}`, swap: 'innerHTML'});
-      });
+      const ziel = document.getElementById('archiv-fenster');
+      ziel.innerHTML = `<p class="text-sm text-zinc-500">${tr('Wird geladen …')}</p>`;
+      htmx.ajax('GET', `/api/sessions/${a.id}/segments`, {target: '#archiv-fenster', swap: 'innerHTML'});
+    },
+    schliessen() {
+      this.offen = null;
+      document.getElementById('archiv-fenster').innerHTML = '';
     },
   };
 }
