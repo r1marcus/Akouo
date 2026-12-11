@@ -1,6 +1,9 @@
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
+import json
+import logging
+
 from fastapi import FastAPI, Request, Depends
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
@@ -183,6 +186,21 @@ async def einstellungen_page(request: Request):
     darauf zeigen.
     """
     return templates.TemplateResponse("einstellungen.html", {"request": request})
+
+
+@app.post("/api/client-meldung", include_in_schema=False)
+async def client_meldung(request: Request):
+    """Fehler und Auswertungen aus dem Browser ins Log (window.akouoMelden in base.html) —
+    für Geräte ohne Konsole, z. B. das iPad. Nur Text, gekürzt; es wird nichts gespeichert."""
+    roh = (await request.body())[:4000]
+    try:
+        daten = json.loads(roh)
+    except ValueError:
+        return {"ok": False}
+    logging.getLogger("akouo.client").warning(
+        "Browser %s: %s", request.client.host if request.client else "?",
+        json.dumps(daten, ensure_ascii=False)[:2000])
+    return {"ok": True}
 
 
 @app.get("/settings/audio-kanaele", include_in_schema=False)

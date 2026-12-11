@@ -26,6 +26,21 @@
     // aufzurufen — und zwar genau dort, wo die Track-Knoepfe entstehen.
     function tr(s) { return (window.AKOUO_T && window.AKOUO_T[s]) || s; }
 
+    // Fehler im Browser landen im Akouo-Log (11.12.2026) — auf dem iPad gibt es keine
+    // Konsole, die man ansehen könnte. Höchstens 20 je Seite, nie mit Inhalten der Seite.
+    window.akouoMelden = function (art, daten) {
+        try {
+            window.__akouoMeldungen = (window.__akouoMeldungen || 0) + 1;
+            if (window.__akouoMeldungen > 20) return;
+            const text = JSON.stringify({art, pfad: location.pathname, ua: navigator.userAgent, ...daten});
+            if (navigator.sendBeacon) navigator.sendBeacon('/api/client-meldung', new Blob([text], {type: 'application/json'}));
+        } catch (_) { /* nie die Seite stören */ }
+    };
+    window.addEventListener('error', e => akouoMelden('fehler', {
+        meldung: String(e.message || ''), datei: String(e.filename || '').split('/').pop(), zeile: e.lineno, spalte: e.colno}));
+    window.addEventListener('unhandledrejection', e => akouoMelden('fehler', {
+        meldung: String((e.reason && (e.reason.stack || e.reason.message)) || e.reason || '').slice(0, 500)}));
+
     // Grüner Haken an „Checkliste" im Kopf, sobald alle Punkte abgehakt sind.
     // Fragt beim Laden, beim Zurückkommen auf den Tab und alle 15 s nach.
     function checklisteFertig() {
