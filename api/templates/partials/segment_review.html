@@ -489,7 +489,7 @@
   {% endif %}
   {# Export-Check — siehe pruefen() oben #}
   <template x-if="check">
-    <div x-transition.opacity
+    <div x-transition.opacity data-export-check-offen
          @keydown.escape.window="check = null"
          @click.self="check = null"
          class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
