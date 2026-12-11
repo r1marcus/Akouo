@@ -15,6 +15,9 @@
             :class="sicht.spanne === null ? 'bg-sky-500/25 text-sky-200' : 'bg-white/[0.05] text-zinc-300 hover:bg-white/10'">{{ t("Alles") }}</button>
     <button x-show="!sicht.folgen && (state === 'recording' || state === 'paused')" x-cloak @click="folgen()"
             class="h-9 px-2.5 rounded-lg text-xs bg-red-500/20 text-red-200 hover:bg-red-500/30">{{ t("Folgen") }}</button>
+    {# Abspielzeit beim Reinhören (11.12.2026) #}
+    <span x-show="$store.hoeren.laeuft && $store.hoeren.position !== null" x-cloak
+          class="font-mono text-xs text-emerald-300" x-text="'▶ ' + formatTime($store.hoeren.position)"></span>
     <button x-show="$store.hoeren.laeuft" x-cloak @click="$store.hoeren.stop()"
             class="h-9 px-2.5 rounded-lg text-xs bg-zinc-100 text-zinc-900">■ {{ t("Stopp") }}</button>
   </div>

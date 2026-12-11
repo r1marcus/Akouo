@@ -257,10 +257,23 @@
         window.addEventListener('resize', () => this.offen && this.zeichnen());
         // Cursor beim Reinhören: bei jeder neuen Position neu zeichnen (11.12.2026) — die
         // Zeichenschleife nach dem Klick allein endete, wenn die Wiedergabe erst später lief.
+        // Wie in einem Schnittprogramm: während der Wiedergabe läuft der Cursor (samt
+        // Zeitanzeige) mit und bleibt nach dem Stopp dort stehen — „ab Cursor“ macht da weiter.
+        // Läuft er aus dem sichtbaren Ausschnitt, geht die Ansicht mit.
         Alpine.effect(() => {
           const h = Alpine.store('hoeren');
-          if (h.position === undefined) return;     // nur als Abhängigkeit lesen
-          if (this.offen) requestAnimationFrame(() => this.zeichnen());
+          const pos = h.position;
+          if (!this.offen) return;
+          if (pos !== null && h.laeuft && h.session === this.sid) {
+            this.cursor = pos;
+            const {von, bis} = this.fenster;
+            if (pos > bis || pos < von) {
+              const spanne = bis - von;
+              this.setzeFenster(pos - spanne * 0.1, pos + spanne * 0.9);
+              this.kurveHolen();
+            }
+          }
+          requestAnimationFrame(() => this.zeichnen());
         });
       },
 
@@ -472,6 +485,9 @@
         if (g.art === 'zoom') { this.kurveHolen(); return; }
         if (!g.bewegt) {
           this.cursor = this.t(e.offsetX, this.$refs.gross.clientWidth);
+          // Während der Wiedergabe: an die angetippte Stelle springen und weiterspielen
+          const h = Alpine.store('hoeren');
+          if (h.laeuft && h.session === this.sid) h.spielen(this.sid, this.cursor, Math.max(h.bis, this.cursor + 30));
           this.zeichnen();
           return;
         }
