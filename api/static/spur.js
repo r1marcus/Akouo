@@ -52,7 +52,6 @@
       _takt: null,
       _danteStart: 0,
       _lauf: 0,               // zählt Starts — eine späte Antwort gehört evtl. zu einem alten
-      _diag: {},              // Zähler fürs Log (stop())
 
       init() {
         // Über Dante ist Vorgabe, wenn eingerichtet (AUDIO_OUTPUT_CHANNELS) — wer es einmal
@@ -98,7 +97,6 @@
         a.addEventListener('ended', () => this.stop());
         a.addEventListener('error', () => { if (this._audio === a) { this.stop(); toast(tr('Reinhören fehlgeschlagen')); } });
         this._audio = a;
-        this._diag = {weg: 'browser', von, start: Date.now()};
         Object.assign(this, {laeuft: true, session: sessionId, von, bis, position: von});
         this._takt = setInterval(() => { if (this._audio) this.position = this.von + this._audio.currentTime; }, 100);
         a.play().catch(() => this.stop());
@@ -110,7 +108,6 @@
         // dem Klick und hört auf, wenn sie im ersten Bild nichts Laufendes sieht — sonst
         // bliebe der Cursor stehen, solange Akouo antwortet.
         const nr = ++this._lauf;
-        this._diag = {weg: 'dante', von, start: Date.now()};
         Object.assign(this, {laeuft: true, session: sessionId, von, bis, position: von, _danteStart: Date.now()});
         try {
           await anfrage(`/api/sessions/${sessionId}/rueckspiel`, json('POST', {from_s: von, to_s: bis}));
@@ -138,9 +135,7 @@
           try {
             const d = await fetch('/api/sessions/rueckspiel').then(r => r.json());
             if (nr !== this._lauf) return;
-            this._diag.antworten = (this._diag.antworten || 0) + 1;
             if (d.laeuft && typeof d.position_s === 'number') {
-              this._diag.positionen = (this._diag.positionen || 0) + 1;
               gemessen = {pos: d.position_s, am: Date.now()};
             } else if (d.laeuft && !gemessen) {
               // Älterer Audio-Dienst ohne position_s: wie früher ab dem Start rechnen
@@ -153,22 +148,12 @@
         let schritt = 0;
         this._takt = setInterval(() => {
           if (++schritt % 5 === 1) nachfragen();
-          this._diag.takte = (this._diag.takte || 0) + 1;
           if (!gemessen) { this.position = this.von; return; }   // noch kein Ton draußen
           this.position = Math.min(this.bis, gemessen.pos + (Date.now() - gemessen.am) / 1000);
         }, 100);
       },
 
       stop() {
-        // Kurze Auswertung jedes Reinhörens ins Log (11.12.2026, Cursor auf dem iPad)
-        if (this.laeuft && this._diag && this._diag.start && window.akouoMelden) {
-          const d = this._diag;
-          akouoMelden('hoeren', {weg: d.weg, sekunden: Math.round((Date.now() - d.start) / 100) / 10,
-                                 takte: d.takte || 0, antworten: d.antworten || 0, positionen: d.positionen || 0,
-                                 cursor: d.cursor || 0, gezeichnet: d.gezeichnet || 0, ansicht: d.ansicht || null,
-                                 von: d.von, letzte: this.position});
-          this._diag = {};
-        }
         if (this._audio) {
           this._audio.pause();
           this._audio.src = '';
@@ -289,7 +274,6 @@
           const pos = h.position;
           if (!this.offen) return;
           if (pos !== null && h.laeuft && h.session === this.sid) {
-            h._diag.cursor = (h._diag.cursor || 0) + 1;
             this.cursor = pos;
             const {von, bis} = this.fenster;
             if (pos > bis || pos < von) {
@@ -383,15 +367,6 @@
       t(px, w) { return this.fenster.von + px / w * (this.fenster.bis - this.fenster.von); },
 
       zeichnen() {
-        const hd = Alpine.store('hoeren');
-        if (hd.laeuft && hd._diag) {
-          hd._diag.gezeichnet = (hd._diag.gezeichnet || 0) + 1;
-          const c = this.leinwandGross();
-          hd._diag.ansicht = {breite: c ? c.clientWidth : null, hoehe: c ? c.clientHeight : null,
-                              von: Math.round(this.fenster.von), bis: Math.round(this.fenster.bis),
-                              cursor: this.cursor === null ? null : Math.round(this.cursor * 10) / 10,
-                              offen: this.offen};
-        }
         const canvas = this.leinwandGross();
         if (!canvas || !this.daten) return;
         const c = leinwand(canvas);
