@@ -709,5 +709,8 @@
  "Audiogerät, über das die Telefonübertragung den Stream-Mix bekommt, z. B. BlackHole 2ch. Wirkt nach Neustart.": "Audio device through which the phone broadcast receives the stream mix, e.g. BlackHole 2ch. Takes effect after a restart.",
  "Programm wählen": "Choose programme",
  "Keine Programme für heute oder die nächsten Tage.": "No programmes for today or the next few days.",
- "Vorschlag": "Suggestion"
+ "Vorschlag": "Suggestion",
+ "Export & Ablage": "Export & storage",
+ "Ton & Dienste": "Audio & services",
+ "Allgemein": "General"
 }

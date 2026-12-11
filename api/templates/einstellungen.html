@@ -17,10 +17,23 @@
               x-text="meldung.text"></span>
     </div>
 
+    {# Reiter (11.12.2026): die Seite war eine lange Liste — jetzt fünf Gruppen. Der
+       Reiter steht in der Adresse (#export …), so bleibt er beim Neuladen und lässt sich verlinken. #}
+    <nav class="sticky top-0 z-10 -mx-1 flex gap-1 overflow-x-auto rounded-xl border border-white/10 bg-zinc-950/90 p-1 backdrop-blur"
+         role="tablist" aria-label="{{ t('Einstellungen') }}"
+         x-init="$nextTick(() => $el.querySelector('[aria-selected=true]')?.scrollIntoView({inline: 'center', block: 'nearest'}))">
+        <template x-for="g in gruppen" :key="g.id">
+            <button type="button" role="tab" :aria-selected="reiter === g.id" @click="reiterWaehlen(g.id)"
+                    class="min-h-10 shrink-0 rounded-lg px-3 text-sm transition-colors"
+                    :class="reiter === g.id ? 'bg-white/10 text-zinc-100' : 'text-zinc-400 hover:bg-white/5 hover:text-zinc-100'"
+                    x-text="g.name"></button>
+        </template>
+    </nav>
+
     {# Sprache dieses Geräts. Als Links und nicht als Alpine-Menü: der Umschalter muss auch
        dann gehen, wenn ein Skript hängt — und wer die Oberfläche in einer Sprache vorfindet,
        die er nicht liest, braucht etwas, das ohne Lesen erkennbar ist. Deshalb Kürzel. #}
-    <section class="card flex items-center justify-between gap-3">
+    <section class="card flex items-center justify-between gap-3" x-show="reiter === 'allgemein'">
         <div class="eyebrow">{{ t("Sprache") }}</div>
         <div class="inline-flex items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.04] p-0.5 text-[11px] font-medium">
             {% for code in sprachen %}
@@ -41,7 +54,7 @@
     <div class="space-y-4">
 
         {# ─── Werte aus der Registry, nach Bereich gruppiert ─────────────── #}
-        <template x-for="bereich in bereiche" :key="bereich.schluessel">
+        <template x-for="bereich in bereiche.filter(b => gruppeVon(b.schluessel) === reiter)" :key="bereich.schluessel">
         <section class="card">
             <div class="eyebrow mb-4" x-text="bereich.name"></div>
             <div class="space-y-5">
@@ -154,7 +167,7 @@
         </template>
 
         {# ─── Gottesdienstarten ──────────────────────────────────────────── #}
-        <section class="card">
+        <section class="card" x-show="reiter === 'aufnahme'">
             <div class="eyebrow mb-1">{{ t("Gottesdienstarten") }}</div>
             <p class="mb-4 text-sm text-zinc-400">
                 {{ t("Die Auswahl im Kopf jeder Seite. Bis zu vier davon erscheinen als große Kacheln auf der Startseite. Ausblenden nimmt eine Art aus der Auswahl, ohne das Archiv anzufassen.") }}
@@ -214,7 +227,7 @@
         </section>
 
         {# ─── Beitragsarten ──────────────────────────────────────────────── #}
-        <section class="card">
+        <section class="card" x-show="reiter === 'aufnahme'">
             <div class="eyebrow mb-1">{{ t("Beitragsarten") }}</div>
             <p class="mb-4 text-sm text-zinc-400">
                 {{ t("Die Track-Knöpfe während der Aufnahme.") }} <span class="text-zinc-300">{{ t("Klang") }}</span> {{ t("sagt der Erkennung, ob der Typ zu gemessener Musik oder Sprache passt — leer heißt: wird nie von selbst vorgeschlagen, nur auf Ansage oder von Hand.") }} <span class="text-zinc-300">{{ t("Anker") }}</span>
@@ -311,7 +324,7 @@
         </section>
 
         {# ─── Ansage-Regeln ──────────────────────────────────────────────── #}
-        <section class="card">
+        <section class="card" x-show="reiter === 'aufnahme'">
             <div class="eyebrow mb-1">{{ t("Ansage-Regeln") }}</div>
             <p class="mb-4 text-sm text-zinc-400">
                 {{ t("Woran die Automatik in einer Ansage erkennt, welcher Beitrag kommt. Die erste passende Regel gewinnt. Jede Gemeinde sagt anders an — „unser Chor singt“ trifft nicht überall. Muster vor dem Speichern ausprobieren.") }}
@@ -376,7 +389,7 @@
         </section>
 
         {# ─── Audio-Kanäle: eigene Seite (11.12.2026) ─────────────────────── #}
-        <section class="card">
+        <section class="card" x-show="reiter === 'ton'">
             <div class="eyebrow mb-1">{{ t("Audio-Kanäle") }}</div>
             <p class="mb-4 text-sm text-zinc-400">
                 {{ t("Welche Kanäle des Audiogeräts aufgenommen, gestreamt und ausgegeben werden.") }}
@@ -385,7 +398,7 @@
         </section>
 
         {# ─── Checklisten ────────────────────────────────────────────────── #}
-        <section class="card">
+        <section class="card" x-show="reiter === 'allgemein'">
             <div class="eyebrow mb-1">{{ t("Checklisten-Vorlagen") }}</div>
             <p class="mb-4 text-sm text-zinc-400">
                 {{ t("Punkte anlegen, umbenennen und sortieren. Abgehakt wird vor dem Gottesdienst unter") }}
@@ -395,7 +408,7 @@
         </section>
 
         {# ─── Audio-Dienst: Status, .env, Neustart ─────────────────────────── #}
-        <section class="card" x-data="audioDienst()" x-init="laden()">
+        <section class="card" x-data="audioDienst()" x-init="laden()" x-show="reiter === 'ton'">
             <div class="eyebrow mb-1">{{ t("Audio-Dienst") }}</div>
             <div class="mb-4" hx-get="/api/dienste/status" hx-trigger="load, every 30s" hx-swap="innerHTML">
                 <div class="text-sm text-zinc-500">{{ t("Prüfe Dienste…") }}</div>
@@ -478,8 +491,28 @@ function audioDienst() {
     };
 }
 
+// Welche Registry-Bereiche in welchem Reiter stehen; Unbekanntes landet unter „Allgemein“.
+const GRUPPEN = [
+    {id: 'aufnahme', name: tr('Aufnahme'), bereiche: ['Erkennung', 'Schnittkanten']},
+    {id: 'export', name: tr('Export & Ablage'), bereiche: ['Export', 'NAS-Ablage']},
+    {id: 'chor', name: tr('Chorbildschirm'), bereiche: ['Chorbildschirm']},
+    {id: 'ton', name: tr('Ton & Dienste'), bereiche: ['Livestream']},
+    {id: 'allgemein', name: tr('Allgemein'), bereiche: []},
+];
+
 function einstellungen() {
+    const ausAdresse = location.hash.slice(1);
     return {
+        gruppen: GRUPPEN,
+        reiter: GRUPPEN.some(g => g.id === ausAdresse) ? ausAdresse : 'aufnahme',
+        reiterWaehlen(id) {
+            this.reiter = id;
+            history.replaceState(null, '', '#' + id);
+        },
+        gruppeVon(bereich) {
+            const g = GRUPPEN.find(g => g.bereiche.includes(bereich));
+            return g ? g.id : 'allgemein';
+        },
         geladen: false,
         werte: {}, felder: [], bereiche: [],
         arten: [], beitraege: [], regeln: [],

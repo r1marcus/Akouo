@@ -709,5 +709,8 @@
  "Audiogerät, über das die Telefonübertragung den Stream-Mix bekommt, z. B. BlackHole 2ch. Wirkt nach Neustart.": "Аудиоустройство, через которое телефонная трансляция получает микс потока, например BlackHole 2ch. Вступает в силу после перезапуска.",
  "Programm wählen": "Выбрать программу",
  "Keine Programme für heute oder die nächsten Tage.": "Нет программ на сегодня или ближайшие дни.",
- "Vorschlag": "Предложение"
+ "Vorschlag": "Предложение",
+ "Export & Ablage": "Экспорт и хранение",
+ "Ton & Dienste": "Звук и службы",
+ "Allgemein": "Общее"
 }
