@@ -59,6 +59,29 @@
                 </form>
             </div>
 
+            {# Programm auswählen und auf dem Chorbildschirm öffnen (11.12.2026) — wie der
+               Dirigent mit F8, nur von hier aus #}
+            <div class="mt-3">
+                <button type="button" @click="auswahlOffen = !auswahlOffen; if (auswahlOffen) auswahlLaden()"
+                        :aria-expanded="auswahlOffen"
+                        class="btn h-10 px-3 text-sm bg-white/5 text-zinc-200 hover:bg-white/10">
+                    ▤ {{ t("Programm wählen") }}
+                </button>
+                <div x-show="auswahlOffen" x-cloak class="mt-2 rounded-xl border border-white/10">
+                    <p class="px-3 py-2 text-sm text-zinc-400" x-show="auswahlLaedt">{{ t("Wird geladen …") }}</p>
+                    <p class="px-3 py-2 text-sm text-zinc-400" x-show="!auswahlLaedt && !auswahl.length">{{ t("Keine Programme für heute oder die nächsten Tage.") }}</p>
+                    <template x-for="a in auswahl" :key="a.id">
+                        <button type="button" @click="programmZeigen(a.id)" :disabled="beschaeftigt"
+                                class="flex w-full items-center gap-3 border-b border-white/5 px-3 py-2.5 text-left last:border-b-0 hover:bg-white/5 disabled:opacity-40"
+                                :class="programm && programm.id === a.id ? 'bg-emerald-500/15' : ''">
+                            <span class="min-w-0 flex-1 break-words text-zinc-100" x-text="a.name"></span>
+                            <span class="shrink-0 text-xs text-zinc-500" x-text="tagText(a.tag) + (a.zeit ? ' · ' + a.zeit : '')"></span>
+                            <span class="shrink-0 text-xs text-emerald-300" x-show="a.id === auswahlVorschlag">{{ t("Vorschlag") }}</span>
+                        </button>
+                    </template>
+                </div>
+            </div>
+
             {# Das ganze Programm auf einmal — nur zum Schauen, schaltet nichts #}
             <template x-if="programm">
                 <div class="mt-3">
@@ -191,6 +214,10 @@ function tontechnikLiedanzeige() {
         einblendenSendet: false,
         einblendFehler: '',
         alleZeigen: false,
+        auswahlOffen: false,
+        auswahl: [],
+        auswahlVorschlag: null,
+        auswahlLaedt: false,
         alleDetails: {},     // Angaben je Punkt fürs ganze Programm: {index: details}
         _alleVon: null,      // zu welchem Programm alleDetails gehört
         _stand: null,
@@ -309,6 +336,59 @@ function tontechnikLiedanzeige() {
 
         // Wie der Dirigent blättern: den ganzen Stand mit neuem Punkt an alle verteilen
         // (Chorbildschirm, Dirigent, Spiegel) und den Schritt fürs Protokoll melden.
+        // Programme von heute und den nächsten Tagen (frisch aus der Gemeinde-App)
+        async auswahlLaden() {
+            this.auswahlLaedt = true;
+            try {
+                const r = await fetch('/api/anzeige/auswahl?holen=true');
+                const d = await r.json();
+                this.auswahl = d.programme || [];
+                this.auswahlVorschlag = d.vorschlag || null;
+            } catch (e) {
+                this.fehler = tr('Akouo nicht erreichbar');
+            } finally {
+                this.auswahlLaedt = false;
+            }
+        },
+        tagText(iso) {
+            if (!iso) return '';
+            const [j, m, t] = iso.split('-');
+            return `${t}.${m}.`;
+        },
+        // Ein Programm auf dem Chorbildschirm öffnen — derselbe Stand, den der Dirigent mit
+        // F8 erzeugt, an alle verteilt; Text, Modus und Vorher bleiben, wie sie sind.
+        async programmZeigen(id) {
+            if (this.beschaeftigt) return;
+            this.beschaeftigt = true;
+            this.fehler = '';
+            try {
+                const r = await fetch(`/api/anzeige/programme/${id}`);
+                if (!r.ok) throw new Error(r.status);
+                const p = await r.json();
+                const basis = this._stand || {zeilen: [], modus: '', vorher: null};
+                const stand = Object.assign({}, basis, {
+                    ansicht: 'programm', index: 0, voll: {}, oben: 0,
+                    programm: {id: p.id, name: p.name, punkte: p.punkte, herkunft: p.herkunft || 'pdf',
+                               datum: p.datum || null, geaendert: p.geaendert || null},
+                });
+                const a = await fetch('/api/anzeige/stand', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({quelle: ABSENDER, folge: ++folge, stand}),
+                });
+                if (!a.ok) throw new Error(a.status);
+                this.uebernehmen(stand);
+                this.auswahlOffen = false;
+                fetch('/api/anzeige/zeiger', {
+                    method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({programm_id: p.id, index: 0}),
+                }).catch(() => { /* Anzeige geht vor */ });
+            } catch (e) {
+                this.fehler = tr('Umschalten nicht geklappt') + ': ' + e.message;
+            } finally {
+                this.beschaeftigt = false;
+            }
+        },
+
         async springen(i) {
             if (!this._stand || !this.programm || this.beschaeftigt) return;
             const neu = Math.max(0, Math.min(this.programm.punkte.length - 1, i));
