@@ -48,10 +48,11 @@ PUNKTE = [
 
 def test_anzeige_nur_auf_anzeige_in_reihenfolge_mit_id_und_pos():
     punkte = app_programm.anzeige_punkte(_programm(), ARTEN)
+    m = {"musik": True, "mitwirkende": ""}
     assert punkte == [
-        {"kurz": "SDH 245", "voll": "Lied Eins", "typ": "Chorlied", "titel": "Lied Eins", "id": 301, "pos": 1},
-        {"kurz": "Lied Zwei", "voll": "Lied Zwei", "typ": "Kinderchor", "titel": "Lied Zwei", "id": 303, "pos": 3},
-        {"kurz": "Heft 7", "voll": "Stück", "typ": "Orchester", "titel": "Stück", "id": 305, "pos": 5},
+        {"kurz": "SDH 245", "voll": "Lied Eins", "typ": "Chorlied", "titel": "Lied Eins", "id": 301, "pos": 1, **m},
+        {"kurz": "Lied Zwei", "voll": "Lied Zwei", "typ": "Kinderchor", "titel": "Lied Zwei", "id": 303, "pos": 3, **m},
+        {"kurz": "Heft 7", "voll": "Stück", "typ": "Orchester", "titel": "Stück", "id": 305, "pos": 5, **m},
     ]
 
 
@@ -71,6 +72,9 @@ def test_anzeige_mit_zusatz_und_mitwirkenden():
         ("Lied Drei – Solo: Anna", "Lied Drei – Solo: Anna"),
         ("Predigt – danach Kinder nach vorn", "Predigt – danach Kinder nach vorn"),
     ]
+    # Für die Tracknamen: wer laut Programm spricht, und ob es Musik ist
+    assert [(p["musik"], p["mitwirkende"]) for p in punkte] == [
+        (False, "Lena"), (True, "Chor"), (True, ""), (False, "Paul")]
 
 
 def test_ablauf_fuer_die_automatik_hat_das_ganze_programm():

@@ -34,19 +34,31 @@ MIN_LAENGE_S = 150.0         # erster Versuch, sobald so viel Predigt da ist
 NEU_VERSUCH_S = 240.0        # unsicher: wieder, wenn so viel Neues dazukam
 AUSSCHNITT_S = 240.0
 MAX_VERSUCHE = 5
+# Auch andere Sprechbeiträge bekommen ihren Sprecher (11.12.2026) — sie sind kürzer, also
+# kürzerer Ausschnitt ohne Vorlauf. Wer kein Profil hat (Kinder beim Gedicht), bleibt leer:
+# die Schwelle lässt keinen unsicheren Namen durch.
+KURZ_TYPEN = {"Ansage", "Andacht", "Gedicht", "Kindergeschichte", "Kinderstunde", "Prosa",
+              "Vermeldungen", "Zeugnis"}
+SPRECH_TYPEN = PREDIGT_TYPEN | KURZ_TYPEN
+KURZ = {"vorlauf": 3.0, "min": 40.0, "neu": 90.0, "ausschnitt": 120.0}
 NACHLAUF = timedelta(minutes=30)   # nach dem Stopp noch prüfen
 
 
-def plan(laenge_s: float, eintrag: Optional[SprecherErkennung]) -> Optional[tuple[float, float]]:
+def plan(laenge_s: float, eintrag: Optional[SprecherErkennung],
+         typ: str = "Predigt") -> Optional[tuple[float, float]]:
     """(Start im Track, Dauer) für den nächsten Versuch — oder None, wenn (noch) keiner fällig ist."""
+    if typ in PREDIGT_TYPEN:
+        vorlauf, minimum, neu, ausschnitt, rest = VORLAUF_S, MIN_LAENGE_S, NEU_VERSUCH_S, AUSSCHNITT_S, 5.0
+    else:
+        vorlauf, minimum, neu, ausschnitt, rest = KURZ["vorlauf"], KURZ["min"], KURZ["neu"], KURZ["ausschnitt"], 1.0
     if eintrag is not None and (eintrag.name or eintrag.versuche >= MAX_VERSUCHE):
         return None
-    if laenge_s < MIN_LAENGE_S:
+    if laenge_s < minimum:
         return None
-    if eintrag is not None and eintrag.versuche and laenge_s - eintrag.geprueft_bis_s < NEU_VERSUCH_S:
+    if eintrag is not None and eintrag.versuche and laenge_s - eintrag.geprueft_bis_s < neu:
         return None
-    ende = laenge_s - 5.0
-    start = max(VORLAUF_S, ende - AUSSCHNITT_S)
+    ende = laenge_s - rest
+    start = max(vorlauf, ende - ausschnitt)
     return start, ende - start
 
 
@@ -79,7 +91,7 @@ async def eintragen(db, marker: Marker, name: str) -> None:
 
 
 async def durchgang(client: httpx.AsyncClient) -> int:
-    """Ein Durchgang über alle fälligen Predigten. Gibt die Zahl der Versuche zurück."""
+    """Ein Durchgang über alle fälligen Sprechbeiträge (Predigten zuerst gedacht). Gibt die Zahl der Versuche zurück."""
     from routers.segments import _build_segments     # hier, sonst kreisen die Importe
     try:
         status = (await client.get(f"{AUDIO_SERVICE_URL}/api/session/status")).json()
@@ -93,7 +105,7 @@ async def durchgang(client: httpx.AsyncClient) -> int:
             bis = _aufnahme_bis_s(s, status)
             segmente = {seg["marker_id"]: seg for seg in await _build_segments(s, db)}
             marker = (await db.execute(select(Marker).where(
-                Marker.session_id == s.id, Marker.marker_type.in_(PREDIGT_TYPEN)))).scalars().all()
+                Marker.session_id == s.id, Marker.marker_type.in_(SPRECH_TYPEN)))).scalars().all()
             for m in marker:
                 seg = segmente.get(m.id)
                 if seg is None or seg["gesperrt"]:
@@ -104,7 +116,7 @@ async def durchgang(client: httpx.AsyncClient) -> int:
                 laenge = ende - seg["start_seconds"]
                 eintrag = (await db.execute(select(SprecherErkennung).where(
                     SprecherErkennung.marker_id == m.id))).scalar_one_or_none()
-                naechster = plan(laenge, eintrag)
+                naechster = plan(laenge, eintrag, m.marker_type)
                 if naechster is None:
                     continue
                 start, dauer = naechster

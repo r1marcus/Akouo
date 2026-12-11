@@ -20,6 +20,23 @@ from typing import Any, Iterable, Optional
 MIN_SEKUNDEN = 8.0
 MAX_LAENGE = 200
 
+# Titel aus den Programm-Vorlagen des Planers: Sie sagen, *was* an der Stelle kommt, nicht
+# wie es heißt — als Trackname wären sie falsch („Hauptpredigt“ statt des Themas). Dazu
+# alles mit „oder“ („Gedicht oder Gruppenlied“): eine Wahl, die noch offen ist.
+PLATZHALTER = {
+    "andacht", "ansprache", "auferstehungsgruß", "begrüßung", "begrüßung und programm", "beitrag",
+    "eingangslied", "einleitung", "einzug", "familie", "gebet", "gebetslied", "gedicht",
+    "glocken / vorspiel", "gruppenlied", "hauptpredigt", "ja-wort und segensgebet", "jugend",
+    "kindergeschichte", "kinderlied", "kinderlieder", "kurzpredigt", "lied", "nachspiel",
+    "ostergedicht", "predigt", "schlussgebet und segen", "schlusslied", "traupredigt", "vorspiel",
+    "weihnachtsgedicht", "weihnachtspredigt", "zeugnis",
+}
+
+
+def platzhalter(titel: str) -> bool:
+    t = " ".join(titel.split()).casefold()
+    return not t or t in PLATZHALTER or " oder " in f" {t} " or t.startswith("szene ")
+
 
 def _zeilen_text(zeilen: Any) -> str:
     if not isinstance(zeilen, list):
@@ -34,13 +51,23 @@ def punkt_titel(punkt: Any) -> str:
     if not isinstance(punkt, dict):
         return ""
     titel = " ".join(str(punkt.get("titel") or "").split())
-    if titel:
+    typ_name = str(punkt.get("typ") or "").strip().casefold()
+    if titel and not platzhalter(titel) and titel.casefold() != typ_name:
         return titel
     kurz = " ".join(str(punkt.get("kurz") or "").split())
     typ = str(punkt.get("typ") or "").strip().lower()
-    if typ and kurz.split(" – ")[0].strip().lower() == typ:
+    vorn = kurz.split(" – ")[0].strip()
+    if (typ and vorn.lower() == typ) or platzhalter(vorn) or (titel and vorn == titel):
         return ""
     return kurz
+
+
+def punkt_mitwirkende(punkt: Any) -> str:
+    """Wer laut Programm bei einem Beitrag (Predigt, Gedicht …) dran ist — bei Musik nichts,
+    da stehen Ensembles, keine Sprecher."""
+    if not isinstance(punkt, dict) or punkt.get("musik"):
+        return ""
+    return " ".join(str(punkt.get("mitwirkende") or "").split())[:MAX_LAENGE]
 
 
 def inhalt(stand: Any) -> dict:

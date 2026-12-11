@@ -94,7 +94,9 @@ async def create_insight(
     if not row.sprecher_von_hand:
         # Am Stimmklang erkannt schlägt die Vermutung aus dem Transkript
         from prediger_erkennung import erkannt_fuer
-        row.speaker = await erkannt_fuer(db, marker_id) or data.get("sprecher")
+        # dann, wer laut Programm dran war, zuletzt die Vermutung aus dem Transkript
+        row.speaker = (await erkannt_fuer(db, marker_id) or segment.get("anzeige_mitwirkende")
+                       or data.get("sprecher"))
     row.transcript = data.get("transcript")
     row.model = data.get("model")
     await db.commit()

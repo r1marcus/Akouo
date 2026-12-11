@@ -15,7 +15,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db
-from models import (AnzeigeProtokoll, AutoMarker, CopyCenterAblage, Marker, MarkerLuecke, MarkerType, OnlineAblage,
+from models import (AnzeigeProtokoll, AutoMarker, ChorProgramm, CopyCenterAblage, Marker, MarkerLuecke, MarkerType, OnlineAblage,
                     RecordingSession, SegmentExport, SegmentInsight)
 import einstellungen
 import ergaenzen
@@ -63,6 +63,39 @@ async def _anzeige_eintraege(db: AsyncSession, session: RecordingSession) -> lis
                                        AnzeigeProtokoll.am <= bis)
         .order_by(AnzeigeProtokoll.am, AnzeigeProtokoll.id))).scalars().all()
     return [(e.am, e.text or "") for e in [*vorher, *waehrend]]
+
+
+async def _anzeige_punkte(db: AsyncSession, session: RecordingSession) -> tuple[list[tuple[datetime, str]], dict]:
+    """Wie _anzeige_eintraege, aber je Eintrag der Programmpunkt („Programm:Index“) — und die
+    Mitwirkenden dazu. Daraus kommt der Sprecher eines Beitrags, wenn die Stimme ihn nicht
+    sicher erkennt."""
+    if session.started_at is None:
+        return [], {}
+    bis = session.stopped_at or datetime.now()
+    vorher = (await db.execute(
+        select(AnzeigeProtokoll).where(AnzeigeProtokoll.am < session.started_at)
+        .order_by(AnzeigeProtokoll.am.desc(), AnzeigeProtokoll.id.desc()).limit(1))).scalars().all()
+    waehrend = (await db.execute(
+        select(AnzeigeProtokoll).where(AnzeigeProtokoll.am >= session.started_at,
+                                       AnzeigeProtokoll.am <= bis)
+        .order_by(AnzeigeProtokoll.am, AnzeigeProtokoll.id))).scalars().all()
+    eintraege, wer = [], {}
+    programme: dict[int, list] = {}
+    for e in [*vorher, *waehrend]:
+        schluessel = ""
+        if e.programm_id is not None and e.punkt_index is not None:
+            schluessel = f"{e.programm_id}:{e.punkt_index}"
+            if e.programm_id not in programme:
+                p = await db.get(ChorProgramm, e.programm_id)
+                try:
+                    programme[e.programm_id] = json.loads(p.punkte) if p is not None else []
+                except (TypeError, ValueError):
+                    programme[e.programm_id] = []
+            punkte = programme[e.programm_id]
+            if 0 <= e.punkt_index < len(punkte):
+                wer[schluessel] = anzeige_titel.punkt_mitwirkende(punkte[e.punkt_index])
+        eintraege.append((e.am, schluessel))
+    return eintraege, wer
 
 
 async def _nas_folder(session: RecordingSession, started: datetime,
@@ -244,6 +277,7 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
     # Was am Chorbildschirm stand — daraus heißen die Tracks (anzeige_titel.py)
     anzeige = await _anzeige_eintraege(db, session)
     anzeige_bis = session.stopped_at or datetime.now()
+    punkte_zeit, punkt_wer = await _anzeige_punkte(db, session)
 
     segments: list[dict] = []
     nr = 0
@@ -282,6 +316,11 @@ async def _build_segments(session: RecordingSession, db: AsyncSession) -> list[d
                 anzeige, anzeige_titel.wanduhr(m.placed_at_wall, m.placed_at_ts, start),
                 anzeige_titel.wanduhr(m.placed_at_wall, m.placed_at_ts, end), anzeige_bis)
                 if anzeige and m.placed_at_wall else None,
+            # Wer laut Programm bei diesem Beitrag dran war (nur Beiträge, keine Musik)
+            "anzeige_mitwirkende": (punkt_wer.get(anzeige_titel.titel_im_zeitraum(
+                punkte_zeit, anzeige_titel.wanduhr(m.placed_at_wall, m.placed_at_ts, start),
+                anzeige_titel.wanduhr(m.placed_at_wall, m.placed_at_ts, end), anzeige_bis) or "") or None)
+                if punkte_zeit and m.placed_at_wall else None,
             "duration_seconds": round(sum(b - a for a, b in teile), 3),
             "luecken": luecken,         # [[von, bis], …] innerhalb des Tracks, fehlen im Export
             "teile": teile,
@@ -769,10 +808,14 @@ async def export_segment(
             select(SegmentInsight).where(SegmentInsight.marker_id == marker_id))).scalar_one_or_none()
     # Ohne KI-Auswertung heißt der Track nach dem Chorbildschirm (eintragen wie von Hand,
     # aber nicht als Handangabe — eine spätere Auswertung darf ihn noch verbessern)
-    if insight is None and seg.get("anzeige_titel"):
+    if insight is None and (seg.get("anzeige_titel") or seg.get("anzeige_mitwirkende")):
         insight = SegmentInsight(session_id=session_id, marker_id=marker_id, model="hand",
-                                 title=seg["anzeige_titel"])
+                                 title=seg.get("anzeige_titel"), speaker=seg.get("anzeige_mitwirkende"))
         db.add(insight)
+        await db.commit()
+    elif insight is not None and not insight.speaker and not insight.sprecher_von_hand \
+            and seg.get("anzeige_mitwirkende"):
+        insight.speaker = seg["anzeige_mitwirkende"]     # laut Programm, Stimme war nicht sicher
         await db.commit()
     tags = {
         "title": marker.marker_type,

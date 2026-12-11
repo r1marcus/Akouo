@@ -306,3 +306,58 @@ def test_punkt_details_kennzeichnen_notizen():
                                                   "notizen": "Mikro 3 vorher an", "beschreibung": "kurz"}]}))
     felder = {f["feld"]: f["wert"] for f in punkt_details(p, 0)["felder"]}
     assert felder["notizen"] == "Mikro 3 vorher an" and felder["beschreibung"] == "kurz"
+
+
+# ─── Platzhalter, Mitwirkende, kurze Beiträge (11.12.2026) ────────────────────
+
+def test_platzhalter_aus_den_vorlagen_werden_kein_trackname():
+    for titel, typ in (("Hauptpredigt", "Predigt"), ("Gedicht oder Gruppenlied", None),
+                       ("Kinderlied oder Kindergeschichte", "Kindergeschichte"), ("Schlusslied", "Chorlied"),
+                       ("Weihnachtsgedicht", "Gedicht"), ("Szene 2", None), ("Gebet", "Gebet")):
+        assert anzeige_titel.punkt_titel({"kurz": titel, "titel": titel, "typ": typ}) == "", titel
+    assert anzeige_titel.punkt_titel({"kurz": "SDH 20", "titel": "Der Herr gab uns", "typ": "Chorlied"}) == \
+        "Der Herr gab uns"
+    assert anzeige_titel.punkt_titel({"kurz": "Gedicht – Anna", "titel": "Was wäre wenn", "typ": "Gedicht"}) == \
+        "Was wäre wenn"
+    # Platzhalter als Titel, aber eine Nummer zum Anzeigen: die Nummer ist der Name
+    assert anzeige_titel.punkt_titel({"kurz": "SDH 7", "titel": "Schlusslied", "typ": "Chorlied"}) == "SDH 7"
+
+
+def test_mitwirkende_nur_bei_beitraegen():
+    assert anzeige_titel.punkt_mitwirkende({"musik": False, "mitwirkende": " Bruder  X "}) == "Bruder X"
+    assert anzeige_titel.punkt_mitwirkende({"musik": True, "mitwirkende": "Chor"}) == ""
+    assert anzeige_titel.punkt_mitwirkende(None) == ""
+
+
+def test_plan_fuer_kurze_beitraege():
+    import prediger_erkennung as pe
+    assert pe.plan(30.0, None, "Ansage") is None                # zu kurz
+    start, dauer = pe.plan(60.0, None, "Ansage")
+    assert start == pe.KURZ["vorlauf"] and abs(start + dauer - 59.0) < 1e-6
+    assert pe.plan(60.0, None, "Predigt") is None                # Predigt braucht weiter 150 s
+    assert "Gedicht" in pe.SPRECH_TYPEN and "Chorlied" not in pe.SPRECH_TYPEN
+
+
+@pytest.mark.asyncio
+async def test_sprecher_laut_programm_im_segment(db_session):
+    from models import AnzeigeProtokoll, ChorProgramm, Marker, RecordingSession
+    from routers.segments import _build_segments
+
+    prog = ChorProgramm(name="Test", herkunft="app", punkte=json.dumps([
+        {"kurz": "SDH 5", "titel": "Lied", "typ": "Chorlied", "musik": True, "mitwirkende": "Chor"},
+        {"kurz": "Predigt – Bruder Y", "titel": "Hauptpredigt", "typ": "Predigt", "musik": False,
+         "mitwirkende": "Bruder Y"}]))
+    db_session.add(prog)
+    sess = RecordingSession(started_at=T0, stopped_at=_s(900), wav_path="/tmp/y.wav",
+                            service_type="Sonntagmorgen", status="stopped")
+    db_session.add(sess)
+    await db_session.commit()
+    for typ, ts in (("Chorlied", 10.0), ("Predigt", 300.0)):
+        db_session.add(Marker(session_id=sess.id, marker_type=typ, placed_at_ts=ts,
+                              placed_at_wall=_s(ts), start_nudge=0.0, end_nudge=0.0))
+    for sek, idx, text in ((5, 0, "Lied"), (290, 1, "")):
+        db_session.add(AnzeigeProtokoll(am=_s(sek), ansicht="programm", text=text,
+                                        programm_id=prog.id, punkt_index=idx))
+    await db_session.commit()
+    segs = await _build_segments(sess, db_session)
+    assert [(s["anzeige_titel"], s["anzeige_mitwirkende"]) for s in segs] == [("Lied", None), (None, "Bruder Y")]

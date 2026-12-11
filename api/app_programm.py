@@ -126,6 +126,11 @@ def anzeige_punkte(programm: dict, beitragsarten: Iterable[str]) -> list[dict]:
             "titel": titel or None,
             "id": p.get("id"),
             "pos": int(p.get("pos") or 0),
+            # Für die Tracknamen (anzeige_titel): Musik heißt nach dem Titel, ein Beitrag
+            # bekommt die Mitwirkenden als Sprecher
+            "musik": bool(p.get("musik")) if p.get("musik") is not None
+            else str(p.get("kategorie") or "") in _MUSIK,
+            "mitwirkende": _text(p.get("mitwirkende")),
         })
     return punkte
 
