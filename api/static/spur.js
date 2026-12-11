@@ -255,6 +255,13 @@
         this._ro = new ResizeObserver(() => this.offen && this.zeichnen());
         window.addEventListener('spur:oeffnen', e => this.oeffnen(e.detail));
         window.addEventListener('resize', () => this.offen && this.zeichnen());
+        // Cursor beim Reinhören: bei jeder neuen Position neu zeichnen (11.12.2026) — die
+        // Zeichenschleife nach dem Klick allein endete, wenn die Wiedergabe erst später lief.
+        Alpine.effect(() => {
+          const h = Alpine.store('hoeren');
+          if (h.position === undefined) return;     // nur als Abhängigkeit lesen
+          if (this.offen) requestAnimationFrame(() => this.zeichnen());
+        });
       },
 
       async oeffnen({session_id, marker_id}) {

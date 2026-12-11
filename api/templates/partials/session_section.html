@@ -159,6 +159,15 @@ function sessionPanel() {
       this.$nextTick(() => {
         if (this.$refs.band) new ResizeObserver(() => this.drawBand()).observe(this.$refs.band);
       });
+      // Cursor beim Reinhören: bei jeder neuen Position neu zeichnen (11.12.2026). Vorher
+      // zeichnete nur eine Schleife ab dem Antippen — lief die Wiedergabe erst danach an
+      // (Kopfhörer-Hinweis, Start über Dante), endete sie sofort, und der Cursor bewegte
+      // sich nur noch beim Ziehen über die Kurve.
+      Alpine.effect(() => {
+        const h = Alpine.store('hoeren');
+        if (h.position === undefined) return;     // nur als Abhängigkeit lesen
+        requestAnimationFrame(() => this.drawBand());
+      });
 
       window.addEventListener('session:started', (ev) => {
         this.pendingTracks = Array.isArray(ev.detail.track_sequence) ? [...ev.detail.track_sequence] : [];
