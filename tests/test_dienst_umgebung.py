@@ -39,3 +39,15 @@ def test_pruefen_lehnt_ab():
     assert dienst.pruefe({"NAS_PASSWORD": "x"})          # nicht in der Liste
     assert dienst.pruefe({"RECORDINGS_DIR": "/tmp"})       # nur zur Anzeige
     assert dienst.pruefe({"STREAM_NAME": "a\nNAS_PASSWORD=x"})   # keine eingeschmuggelte Zeile
+
+
+def test_kanaele_haben_ihre_eigene_gruppe_und_ausgaenge_ueberschneiden_sich_nicht(tmp_path):
+    env = tmp_path / ".env"
+    env.write_text(ENV + "AUDIO_OUTPUT_CHANNELS=61,62\nUEBERSETZUNG_KANAELE=63,64\n")
+    gruppen = {w["schluessel"]: w["gruppe"] for w in dienst.lies_umgebung(env)}
+    assert {k for k, g in gruppen.items() if g == "kanaele"} == {
+        "AUDIO_RECORD_CHANNELS", "AUDIO_STREAM_CHANNELS", "AUDIO_OUTPUT_CHANNELS", "UEBERSETZUNG_KANAELE",
+        "TELEFON_AUSGANG"}
+    assert dienst.pruefe({"AUDIO_OUTPUT_CHANNELS": "59,60"}, env) == []
+    assert dienst.pruefe({"AUDIO_OUTPUT_CHANNELS": "62,63"}, env) == ["Rückspiel und Übersetzung teilen sich Kanal 63"]
+    assert dienst.pruefe({"AUDIO_OUTPUT_CHANNELS": "", "UEBERSETZUNG_KANAELE": "61"}, env) == []

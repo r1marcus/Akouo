@@ -375,6 +375,15 @@
             </div>
         </section>
 
+        {# ─── Audio-Kanäle: eigene Seite (11.12.2026) ─────────────────────── #}
+        <section class="card">
+            <div class="eyebrow mb-1">{{ t("Audio-Kanäle") }}</div>
+            <p class="mb-4 text-sm text-zinc-400">
+                {{ t("Welche Kanäle des Audiogeräts aufgenommen, gestreamt und ausgegeben werden.") }}
+            </p>
+            <a href="/settings/audio-kanaele" class="btn bg-white/[0.06] text-zinc-100 hover:bg-white/10">{{ t("Kanäle einstellen") }}</a>
+        </section>
+
         {# ─── Checklisten ────────────────────────────────────────────────── #}
         <section class="card">
             <div class="eyebrow mb-1">{{ t("Checklisten-Vorlagen") }}</div>
@@ -435,7 +444,8 @@ function audioDienst() {
                 const r = await fetch('/api/dienste/umgebung');
                 if (!r.ok) { this.meldung = {text: tr('Audio-Dienst nicht erreichbar'), art: 'fehler'}; return; }
                 const d = await r.json();
-                this.werte = d.werte; this.laeuft = d.laeuft || [];
+                // Kanäle haben ihre eigene Seite (Audio-Kanäle)
+                this.werte = d.werte.filter(w => w.gruppe !== 'kanaele'); this.laeuft = d.laeuft || [];
             } catch (e) { this.meldung = {text: tr('Audio-Dienst nicht erreichbar'), art: 'fehler'}; }
         },
         async speichern() {
@@ -449,7 +459,7 @@ function audioDienst() {
                 });
                 const d = await r.json().catch(() => ({}));
                 if (!r.ok) { this.meldung = {text: d.detail || r.status, art: 'fehler'}; return; }
-                this.werte = d.werte; this.laeuft = d.laeuft || [];
+                this.werte = d.werte.filter(w => w.gruppe !== 'kanaele'); this.laeuft = d.laeuft || [];
                 this.meldung = {text: tr('Gespeichert — wirkt nach dem Neustart'), art: 'ok'};
             } finally { this.busy = false; }
         },

@@ -8,7 +8,7 @@
     ("/archiv", "Archiv", "Frühere Aufnahmen"),
     ("/settings", "Einstellungen", "Geräte, Kanäle, Vorlagen"),
 ] %}
-{% set in_weitere = path in weitere | map(attribute=0) | list %}
+{% set in_weitere = path in weitere | map(attribute=0) | list or (path or "").startswith("/settings/") %}
 <nav x-data="{ offen: false }" @keydown.escape.window="offen = false"
      class="w-full sm:w-auto sm:ml-auto flex items-center justify-between sm:justify-end gap-0.5 sm:gap-1 text-sm">
     {% for href, label in [("/checkliste", "Checkliste"), ("/", "Dashboard")] %}

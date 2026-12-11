@@ -695,5 +695,16 @@
  "Einblenden nicht geklappt": "Could not show the text",
  "Der Text ist zu lang": "The text is too long",
  "Probe beenden und Aufnahme starten": "End rehearsal and start recording",
- "aus der Gemeinde-App": "from the church app"
+ "aus der Gemeinde-App": "from the church app",
+ "Audio-Kanäle": "Audio channels",
+ "Ausgänge": "Outputs",
+ "Eingänge": "Inputs",
+ "Ausgänge im Dante Controller nie auf die Kanäle routen, die aufgenommen oder gestreamt werden — sonst gibt es eine Rückkopplung.": "Never route outputs in Dante Controller to the channels that are recorded or streamed — that causes feedback.",
+ "Geändert — wirkt nach dem Neustart": "Changed — takes effect after the restart",
+ "Kanalnummern des Audiogeräts, 1-basiert, so wie im Dante Controller. Änderungen wirken nach einem Neustart des Audio-Dienstes.": "Channel numbers of the audio device, 1-based, as in Dante Controller. Changes take effect after restarting the audio service.",
+ "Rückspiel und Übersetzung teilen sich Kanal": "Playback and translation share channel",
+ "Welche Kanäle des Audiogeräts aufgenommen, gestreamt und ausgegeben werden.": "Which channels of the audio device are recorded, streamed and played out.",
+ "Kanäle einstellen": "Set channels",
+ "Telefon-Ausgang": "Phone output",
+ "Audiogerät, über das die Telefonübertragung den Stream-Mix bekommt, z. B. BlackHole 2ch. Wirkt nach Neustart.": "Audio device through which the phone broadcast receives the stream mix, e.g. BlackHole 2ch. Takes effect after a restart."
 }

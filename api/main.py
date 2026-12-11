@@ -185,6 +185,13 @@ async def einstellungen_page(request: Request):
     return templates.TemplateResponse("einstellungen.html", {"request": request})
 
 
+@app.get("/settings/audio-kanaele", response_class=HTMLResponse)
+async def audio_kanaele_page(request: Request):
+    """Einstellungen → Audio-Kanäle: alle Ein- und Ausgänge des Audiogeräts (11.12.2026).
+    Füllt sich selbst aus /api/dienste/umgebung (Gruppe „kanaele“)."""
+    return templates.TemplateResponse("audio_kanaele.html", {"request": request})
+
+
 @app.get("/checklists", response_class=HTMLResponse)
 async def checklists_page(request: Request, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
