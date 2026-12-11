@@ -388,14 +388,8 @@
             </div>
         </section>
 
-        {# ─── Audio-Kanäle: eigene Seite (11.12.2026) ─────────────────────── #}
-        <section class="card" x-show="reiter === 'ton'">
-            <div class="eyebrow mb-1">{{ t("Audio-Kanäle") }}</div>
-            <p class="mb-4 text-sm text-zinc-400">
-                {{ t("Welche Kanäle des Audiogeräts aufgenommen, gestreamt und ausgegeben werden.") }}
-            </p>
-            <a href="/settings/audio-kanaele" class="btn bg-white/[0.06] text-zinc-100 hover:bg-white/10">{{ t("Kanäle einstellen") }}</a>
-        </section>
+        {# ─── Audio-Kanäle: direkt im Reiter „Ton“ ──────────────────────────── #}
+        {% include "partials/audio_kanaele.html" %}
 
         {# ─── Checklisten ────────────────────────────────────────────────── #}
         <section class="card" x-show="reiter === 'allgemein'">
@@ -408,7 +402,7 @@
         </section>
 
         {# ─── Audio-Dienst: Status, .env, Neustart ─────────────────────────── #}
-        <section class="card" x-data="audioDienst()" x-init="laden()" x-show="reiter === 'ton'">
+        <section class="card" x-data="audioDienst()" x-init="laden()" x-show="reiter === 'dienste'">
             <div class="eyebrow mb-1">{{ t("Audio-Dienst") }}</div>
             <div class="mb-4" hx-get="/api/dienste/status" hx-trigger="load, every 30s" hx-swap="innerHTML">
                 <div class="text-sm text-zinc-500">{{ t("Prüfe Dienste…") }}</div>
@@ -491,12 +485,66 @@ function audioDienst() {
     };
 }
 
+function audioKanaele() {
+    return {
+        werte: [], laeuft: [], busy: false, meldung: {text: '', art: 'ok'},
+        abschnitte: [
+            {titel: tr('Eingänge'), schluessel: ['AUDIO_RECORD_CHANNELS', 'AUDIO_STREAM_CHANNELS']},
+            {titel: tr('Ausgänge'), schluessel: ['AUDIO_OUTPUT_CHANNELS', 'UEBERSETZUNG_KANAELE', 'TELEFON_AUSGANG']},
+        ],
+        doppelt() {
+            const k = (s) => (this.werte.find(w => w.schluessel === s)?.wert || '')
+                .split(',').map(x => x.trim()).filter(x => /^\d+$/.test(x));
+            const b = new Set(k('UEBERSETZUNG_KANAELE'));
+            return [...new Set(k('AUDIO_OUTPUT_CHANNELS').filter(x => b.has(x)))];
+        },
+        async laden() {
+            try {
+                const r = await fetch('/api/dienste/umgebung');
+                if (!r.ok) { this.meldung = {text: tr('Audio-Dienst nicht erreichbar'), art: 'fehler'}; return; }
+                const d = await r.json();
+                this.werte = d.werte.filter(w => w.gruppe === 'kanaele');
+                this.laeuft = d.laeuft || [];
+            } catch (e) { this.meldung = {text: tr('Audio-Dienst nicht erreichbar'), art: 'fehler'}; }
+        },
+        async speichern() {
+            this.busy = true;
+            const werte = {};
+            for (const w of this.werte) werte[w.schluessel] = w.wert;
+            try {
+                const r = await fetch('/api/dienste/umgebung', {
+                    method: 'PUT', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({werte}),
+                });
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) { this.meldung = {text: d.detail || r.status, art: 'fehler'}; return; }
+                this.werte = d.werte.filter(w => w.gruppe === 'kanaele');
+                this.laeuft = d.laeuft || [];
+                this.meldung = {text: tr('Gespeichert — wirkt nach dem Neustart'), art: 'ok'};
+            } finally { this.busy = false; }
+        },
+        async neustarten() {
+            this.busy = true;
+            try {
+                const r = await fetch('/api/dienste/neustart', {method: 'POST'});
+                const d = await r.json().catch(() => ({}));
+                if (!r.ok) { this.meldung = {text: d.detail || r.status, art: 'fehler'}; return; }
+                this.meldung = {text: tr('Startet neu …'), art: 'ok'};
+                setTimeout(() => this.laden().then(() => {
+                    this.meldung = {text: tr('Neu gestartet'), art: 'ok'};
+                }), 8000);
+            } finally { this.busy = false; }
+        },
+    };
+}
+
 // Welche Registry-Bereiche in welchem Reiter stehen; Unbekanntes landet unter „Allgemein“.
 const GRUPPEN = [
     {id: 'aufnahme', name: tr('Aufnahme'), bereiche: ['Erkennung', 'Schnittkanten']},
     {id: 'export', name: tr('Export & Ablage'), bereiche: ['Export', 'NAS-Ablage']},
     {id: 'chor', name: tr('Chorbildschirm'), bereiche: ['Chorbildschirm']},
-    {id: 'ton', name: tr('Ton & Dienste'), bereiche: ['Livestream']},
+    {id: 'ton', name: tr('Ton'), bereiche: ['Livestream']},
+    {id: 'dienste', name: tr('Dienste'), bereiche: []},
     {id: 'allgemein', name: tr('Allgemein'), bereiche: []},
 ];
 

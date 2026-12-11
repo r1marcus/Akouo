@@ -703,14 +703,13 @@
  "Geändert — wirkt nach dem Neustart": "Изменено — вступит в силу после перезапуска",
  "Kanalnummern des Audiogeräts, 1-basiert, so wie im Dante Controller. Änderungen wirken nach einem Neustart des Audio-Dienstes.": "Номера каналов аудиоустройства, начиная с 1, как в Dante Controller. Изменения вступают в силу после перезапуска аудиосервиса.",
  "Rückspiel und Übersetzung teilen sich Kanal": "Воспроизведение и перевод используют один канал",
- "Welche Kanäle des Audiogeräts aufgenommen, gestreamt und ausgegeben werden.": "Какие каналы аудиоустройства записываются, транслируются и выводятся.",
- "Kanäle einstellen": "Настроить каналы",
  "Telefon-Ausgang": "Выход для телефона",
  "Audiogerät, über das die Telefonübertragung den Stream-Mix bekommt, z. B. BlackHole 2ch. Wirkt nach Neustart.": "Аудиоустройство, через которое телефонная трансляция получает микс потока, например BlackHole 2ch. Вступает в силу после перезапуска.",
  "Programm wählen": "Выбрать программу",
  "Keine Programme für heute oder die nächsten Tage.": "Нет программ на сегодня или ближайшие дни.",
  "Vorschlag": "Предложение",
  "Export & Ablage": "Экспорт и хранение",
- "Ton & Dienste": "Звук и службы",
- "Allgemein": "Общее"
+ "Allgemein": "Общее",
+ "Ton": "Звук",
+ "Dienste": "Службы"
 }

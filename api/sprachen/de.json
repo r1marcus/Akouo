@@ -703,14 +703,13 @@
  "Geändert — wirkt nach dem Neustart": "Geändert — wirkt nach dem Neustart",
  "Kanalnummern des Audiogeräts, 1-basiert, so wie im Dante Controller. Änderungen wirken nach einem Neustart des Audio-Dienstes.": "Kanalnummern des Audiogeräts, 1-basiert, so wie im Dante Controller. Änderungen wirken nach einem Neustart des Audio-Dienstes.",
  "Rückspiel und Übersetzung teilen sich Kanal": "Rückspiel und Übersetzung teilen sich Kanal",
- "Welche Kanäle des Audiogeräts aufgenommen, gestreamt und ausgegeben werden.": "Welche Kanäle des Audiogeräts aufgenommen, gestreamt und ausgegeben werden.",
- "Kanäle einstellen": "Kanäle einstellen",
  "Telefon-Ausgang": "Telefon-Ausgang",
  "Audiogerät, über das die Telefonübertragung den Stream-Mix bekommt, z. B. BlackHole 2ch. Wirkt nach Neustart.": "Audiogerät, über das die Telefonübertragung den Stream-Mix bekommt, z. B. BlackHole 2ch. Wirkt nach Neustart.",
  "Programm wählen": "Programm wählen",
  "Keine Programme für heute oder die nächsten Tage.": "Keine Programme für heute oder die nächsten Tage.",
  "Vorschlag": "Vorschlag",
  "Export & Ablage": "Export & Ablage",
- "Ton & Dienste": "Ton & Dienste",
- "Allgemein": "Allgemein"
+ "Allgemein": "Allgemein",
+ "Ton": "Ton",
+ "Dienste": "Dienste"
 }

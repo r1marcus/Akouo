@@ -185,11 +185,10 @@ async def einstellungen_page(request: Request):
     return templates.TemplateResponse("einstellungen.html", {"request": request})
 
 
-@app.get("/settings/audio-kanaele", response_class=HTMLResponse)
-async def audio_kanaele_page(request: Request):
-    """Einstellungen → Audio-Kanäle: alle Ein- und Ausgänge des Audiogeräts (11.12.2026).
-    Füllt sich selbst aus /api/dienste/umgebung (Gruppe „kanaele“)."""
-    return templates.TemplateResponse("audio_kanaele.html", {"request": request})
+@app.get("/settings/audio-kanaele", include_in_schema=False)
+async def audio_kanaele_umleitung():
+    """Die Audio-Kanäle stehen jetzt direkt im Reiter „Ton“ der Einstellungen."""
+    return RedirectResponse("/settings#ton", status_code=307)
 
 
 @app.get("/checklists", response_class=HTMLResponse)
