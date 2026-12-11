@@ -165,7 +165,8 @@
           const d = this._diag;
           akouoMelden('hoeren', {weg: d.weg, sekunden: Math.round((Date.now() - d.start) / 100) / 10,
                                  takte: d.takte || 0, antworten: d.antworten || 0, positionen: d.positionen || 0,
-                                 cursor: d.cursor || 0, von: d.von, letzte: this.position});
+                                 cursor: d.cursor || 0, gezeichnet: d.gezeichnet || 0, ansicht: d.ansicht || null,
+                                 von: d.von, letzte: this.position});
           this._diag = {};
         }
         if (this._audio) {
@@ -263,7 +264,16 @@
       },
       zeit,
 
+      // Die Zeichenfläche steht in einem x-if, das beim Neuladen der Daten neu aufgebaut wird.
+      // Safari räumt dabei in anderer Reihenfolge auf als Chrome und löscht $refs.gross gleich
+      // wieder — danach zeichnete die Ansicht ins Leere, der Cursor stand (iPad, 11.12.2026).
+      // Deshalb direkt im eigenen Fenster suchen.
+      leinwandGross() {
+        return (this._wurzel && this._wurzel.querySelector('canvas[data-leinwand="gross"]')) || this.$refs.gross || null;
+      },
+
       init() {
+        this._wurzel = this.$el;
         // Neu zeichnen, sobald die Leinwand eine Größe hat — beim ersten Öffnen ist sie
         // noch unsichtbar, und Drehen des Tablets ändert die Breite
         this._ro = new ResizeObserver(() => this.offen && this.zeichnen());
@@ -339,7 +349,7 @@
           this.fenster = {von: Math.max(0, this.start - rand), bis: this.ende + rand};
         }
         this.$nextTick(() => {
-          if (this.$refs.gross) this._ro.observe(this.$refs.gross);
+          if (this.leinwandGross()) this._ro.observe(this.leinwandGross());
           this.zeichnen();
           this.kurveHolen();
         });
@@ -354,7 +364,7 @@
         const {von, bis} = this.fenster;
         const spanne = bis - von;
         // Etwa eine Säule je Bildpunkt; feiner als 50 ms liefert der Audio-Dienst nicht
-        const breite = (this.$refs.gross && this.$refs.gross.clientWidth) || 800;
+        const breite = (this.leinwandGross() && this.leinwandGross().clientWidth) || 800;
         const block = Math.max(50, Math.min(2000, Math.round(spanne * 1000 / breite / 25) * 25 || 50));
         const k = this.kurve;
         if (k && k.block * 1000 <= block && k.von <= von && k.von + k.werte.length * k.block >= Math.min(bis, this.laenge)) return;
@@ -373,7 +383,16 @@
       t(px, w) { return this.fenster.von + px / w * (this.fenster.bis - this.fenster.von); },
 
       zeichnen() {
-        const canvas = this.$refs.gross;
+        const hd = Alpine.store('hoeren');
+        if (hd.laeuft && hd._diag) {
+          hd._diag.gezeichnet = (hd._diag.gezeichnet || 0) + 1;
+          const c = this.leinwandGross();
+          hd._diag.ansicht = {breite: c ? c.clientWidth : null, hoehe: c ? c.clientHeight : null,
+                              von: Math.round(this.fenster.von), bis: Math.round(this.fenster.bis),
+                              cursor: this.cursor === null ? null : Math.round(this.cursor * 10) / 10,
+                              offen: this.offen};
+        }
+        const canvas = this.leinwandGross();
         if (!canvas || !this.daten) return;
         const c = leinwand(canvas);
         if (!c) return;
@@ -448,7 +467,7 @@
 
       // ── Gesten: ziehen, verschieben, zwei Finger zoomen, tippen ──────────
       runter(e) {
-        const canvas = this.$refs.gross;
+        const canvas = this.leinwandGross();
         canvas.setPointerCapture(e.pointerId);
         // Der erste Finger (oder die Maus) beginnt eine neue Geste — ein verlorenes
         // pointerup darf keinen Geisterfinger hinterlassen, der jedes Tippen zum Zoom macht
@@ -471,7 +490,7 @@
       ziehen(e) {
         if (!this._zeiger.has(e.pointerId) || !this._geste) return;
         this._zeiger.set(e.pointerId, {x: e.offsetX, y: e.offsetY});
-        const w = this.$refs.gross.clientWidth;
+        const w = this.leinwandGross().clientWidth;
         const g = this._geste;
         if (g.art === 'zoom' && this._zeiger.size === 2) {
           const [a, b] = [...this._zeiger.values()];
@@ -499,7 +518,7 @@
         this._geste = null;
         if (g.art === 'zoom') { this.kurveHolen(); return; }
         if (!g.bewegt) {
-          this.cursor = this.t(e.offsetX, this.$refs.gross.clientWidth);
+          this.cursor = this.t(e.offsetX, this.leinwandGross().clientWidth);
           // Während der Wiedergabe: an die angetippte Stelle springen und weiterspielen
           const h = Alpine.store('hoeren');
           if (h.laeuft && h.session === this.sid) h.spielen(this.sid, this.cursor, Math.max(h.bis, this.cursor + 30));
@@ -511,7 +530,7 @@
       },
       rad(e) {
         // Trackpad und Maus: Strg/Pinch zoomt, sonst seitlich verschieben
-        const w = this.$refs.gross.clientWidth;
+        const w = this.leinwandGross().clientWidth;
         if (e.ctrlKey || Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
           this.zoomUm(this.t(e.offsetX, w), Math.exp(e.deltaY * 0.01));
         } else {

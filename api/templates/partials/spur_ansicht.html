@@ -42,7 +42,7 @@
 
         {# Die große Kurve: Griffe ziehen, mit einem Finger schieben, mit zwei zoomen, tippen setzt den Cursor #}
         <div class="mt-3 relative">
-          <canvas x-ref="gross"
+          <canvas x-ref="gross" data-leinwand="gross"
                   @pointerdown="runter($event)" @pointermove="ziehen($event)"
                   @pointerup="hoch($event)" @pointercancel="hoch($event)"
                   @wheel.prevent="rad($event)"
