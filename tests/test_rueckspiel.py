@@ -224,3 +224,24 @@ def test_kanaele_anpassen():
     assert kanaele_anpassen(stereo, 2).tolist() == [[pytest.approx(0.2), pytest.approx(0.4)]]
     assert kanaele_anpassen(stereo, 1).tolist() == [[pytest.approx(0.3)]]
     assert kanaele_anpassen(stereo, 4).shape == (1, 4)
+
+
+def test_position_folgt_dem_was_wirklich_hinausging(cfg, monkeypatch):
+    """Der Cursor in der Oberfläche folgt `position_s` — gezählt im Ausgang, nicht ab dem Klick
+    (11.12.2026). Vor dem ersten Callback steht er am Anfang, auch wenn der Puffer schon voll ist."""
+    from rueckspiel import Rueckspiel
+    monkeypatch.setattr(cfg, "output_channels", [3, 4])
+    rec, _, _ = _oeffnen(cfg)
+    spiel = Rueckspiel(rec, cfg.blocksize, cfg.sample_rate)
+    spiel._info = {"wav_path": "/tmp/x.wav", "from_s": 10.0, "to_s": 20.0}
+    rec.rueckspiel_zaehler_null()
+    for _ in range(3):
+        rec.rueckspiel_einreihen(np.full((cfg.blocksize, 2), 0.1, dtype=np.float32))
+    assert spiel.status()["position_s"] == 10.0                 # eingereiht, aber noch nichts gespielt
+    _ausgang(rec)
+    _ausgang(rec)
+    st = spiel.status()
+    assert st["laeuft"] and st["position_s"] == pytest.approx(10.0 + 2 * 1024 / cfg.sample_rate, abs=1e-3)
+    _ausgang(rec)
+    _ausgang(rec)                                               # Puffer leer, Zuführer längst fertig
+    assert not spiel.status()["laeuft"]

@@ -102,6 +102,9 @@ class ContinuousRecorder:
         # Rückspiel. _out_rest gehört allein dem Callback-Thread; die anderen Threads
         # reden mit ihm nur über die Queue und das Event.
         self._out_q: queue.Queue = queue.Queue(maxsize=RUECKSPIEL_MAX_BLOECKE)
+        # Wie viele Frames des Rückspiels wirklich hinausgegangen sind — daraus die Stelle,
+        # die gerade klingt (der Cursor folgt ihr, nicht der Uhr seit dem Klick)
+        self._out_gespielt = 0
         self._out_rest: Optional[np.ndarray] = None
         self._out_verwerfen = threading.Event()
         # Übersetzung. Wie beim Rückspiel gehören _uebs_rest und _uebs_wartet allein dem
@@ -359,6 +362,7 @@ class ContinuousRecorder:
             outdata[pos:pos + n, self._out_idx] = rest[:n]
             rest = rest[n:]
             pos += n
+            self._out_gespielt += n
         self._out_rest = rest
 
     def _uebersetzung_legen(self, outdata: np.ndarray, frames: int) -> None:
@@ -431,6 +435,18 @@ class ContinuousRecorder:
             except queue.Empty:
                 break
         self._out_verwerfen.set()
+
+    def rueckspiel_zaehler_null(self) -> None:
+        self._out_gespielt = 0
+
+    def rueckspiel_gespielt(self) -> int:
+        """Frames, die seit dem Start des Abschnitts hinausgegangen sind."""
+        return self._out_gespielt
+
+    def rueckspiel_ausstehend(self) -> bool:
+        """Liegt noch etwas zum Abspielen da (Puffer oder angefangener Block)?"""
+        rest = self._out_rest
+        return not self._out_q.empty() or (rest is not None and len(rest) > 0)
 
     def rueckspiel_puffer_s(self) -> float:
         """Grob, wie viel noch im Puffer liegt — für die Statusanzeige."""

@@ -122,10 +122,34 @@
           if (!this.laeuft) fetch('/api/sessions/rueckspiel/stop', {method: 'POST'}).catch(() => { });
           return;
         }
+        // Der Cursor folgt der Stelle, die wirklich aus dem Dante-Ausgang kommt (11.12.2026):
+        // Akouo zählt die gespielten Samples, hier wird zweimal pro Sekunde nachgefragt und
+        // dazwischen mit der Uhr weitergerechnet. Vorher lief er ab dem Klick los — vor dem
+        // Ton (Puffer) und weiter, wenn die Wiedergabe hing oder früher endete.
         this._danteStart = Date.now();
+        let gemessen = null;          // {pos, am}: letzte Antwort von Akouo
+        let fragt = false;
+        const nachfragen = async () => {
+          if (fragt || nr !== this._lauf) return;
+          fragt = true;
+          try {
+            const d = await fetch('/api/sessions/rueckspiel').then(r => r.json());
+            if (nr !== this._lauf) return;
+            if (d.laeuft && typeof d.position_s === 'number') {
+              gemessen = {pos: d.position_s, am: Date.now()};
+            } else if (d.laeuft && !gemessen) {
+              // Älterer Audio-Dienst ohne position_s: wie früher ab dem Start rechnen
+              gemessen = {pos: this.von, am: this._danteStart};
+            } else if (!d.laeuft && Date.now() - this._danteStart > 1500) {
+              this.stop();            // zu Ende gespielt (oder anderswo gestoppt)
+            }
+          } catch (_) { /* nächster Versuch */ } finally { fragt = false; }
+        };
+        let schritt = 0;
         this._takt = setInterval(() => {
-          this.position = this.von + (Date.now() - this._danteStart) / 1000;
-          if (this.position >= this.bis) this.stop();
+          if (++schritt % 5 === 1) nachfragen();
+          if (!gemessen) { this.position = this.von; return; }   // noch kein Ton draußen
+          this.position = Math.min(this.bis, gemessen.pos + (Date.now() - gemessen.am) / 1000);
         }, 100);
       },
 

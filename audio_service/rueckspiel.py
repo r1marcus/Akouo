@@ -66,9 +66,17 @@ class Rueckspiel:
         self._info: dict = {}
 
     def status(self) -> dict:
-        laeuft = self._thread is not None and self._thread.is_alive()
-        return {"bereit": self._recorder.rueckspiel_bereit(), "laeuft": laeuft,
-                **(self._info if laeuft else {})}
+        """`position_s`: die Stelle der Aufnahme, die gerade aus dem Ausgang kommt. Läuft,
+        solange der Zuführer liest ODER der Puffer noch klingt — der Zuführer ist am Ende
+        eines Abschnitts früher fertig als der Ton."""
+        zufuehrer = self._thread is not None and self._thread.is_alive()
+        laeuft = bool(self._info) and (zufuehrer or self._recorder.rueckspiel_ausstehend())
+        aus: dict = {"bereit": self._recorder.rueckspiel_bereit(), "laeuft": laeuft}
+        if laeuft:
+            aus.update(self._info)
+            aus["position_s"] = round(self._info["from_s"] + self._recorder.rueckspiel_gespielt()
+                                      / self._abtastrate, 3)
+        return aus
 
     def pruefen(self, wav: Path, von_s: float, bis_s: float) -> tuple[int, int]:
         """Prüft alles, was vor dem Abspielen schiefgehen kann. Gibt (Startframe,
@@ -104,6 +112,7 @@ class Rueckspiel:
         kopf lesen) — aus der Event-Loop per asyncio.to_thread aufrufen."""
         start, ende = self.pruefen(wav, von_s, bis_s)
         self.stoppen()
+        self._recorder.rueckspiel_zaehler_null()
         self._halt = threading.Event()
         self._info = {"wav_path": str(wav), "from_s": von_s,
                       "to_s": ende / self._abtastrate}
@@ -120,6 +129,7 @@ class Rueckspiel:
             self._thread.join(timeout=2.0)
         self._thread = None
         self._recorder.rueckspiel_stoppen()
+        self._info = {}
         return {"status": "stopped"}
 
     def _zufuehren(self, wav: Path, start: int, ende: int, halt: threading.Event) -> None:
